@@ -60,3 +60,10 @@ export const vehicleRegisterRow = (vehicle: Vehicle, typeName?: string | null, u
   "Deployment/Location": vehicleDeployment(vehicle, unitName),
   Status: vehicleStatusLabel(vehicle.status),
 });
+
+/** The server's reason a vehicle save failed: the first field error, else its message. */
+export const vehicleSaveError = (err: unknown, fallback: string): string => {
+  const data = (err as { data?: { message?: string; errors?: Record<string, string[]> } })?.data;
+  const firstFieldError = Object.values(data?.errors ?? {})[0]?.[0];
+  return firstFieldError || data?.message || fallback;
+};

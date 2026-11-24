@@ -75,6 +75,22 @@ export const GeneratorDetailsPage = () => {
   );
   const dayTotal = (l: GeneratorUsageLog) => (firstRunOfDate.has(l.id) ? dayHours.get(l.usage_date.slice(0, 10)) ?? null : null);
 
+  // Totals for the daily fuel table (the days shown, so the chosen period).
+  // Used and L/hr count only days with both an opening and a closing figure,
+  // the same rule as the generator's own summary.
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const measuredDays = days.filter((d) => d.fuel_consumed_litres !== null);
+  const dayTotals = {
+    runs: days.reduce((sum, d) => sum + d.runs, 0),
+    hours: round2(days.reduce((sum, d) => sum + d.hours_worked, 0)),
+    received: round2(days.reduce((sum, d) => sum + d.fuel_received_litres, 0)),
+    used: round2(measuredDays.reduce((sum, d) => sum + (d.fuel_consumed_litres ?? 0), 0)),
+    measuredHours: round2(measuredDays.reduce((sum, d) => sum + d.hours_worked, 0)),
+    unmeasured: days.filter((d) => d.runs > 0 && d.fuel_consumed_litres === null).length,
+  };
+  const totalLph = dayTotals.measuredHours > 0 ? round2(dayTotals.used / dayTotals.measuredHours) : null;
+  const filtered = Boolean(from || to);
+
   const profile: Array<[string, string]> = [
     ["Manufacturer", generator.manufacturer ?? "–"],
     ["Model", generator.model ?? "–"],
@@ -127,8 +143,9 @@ export const GeneratorDetailsPage = () => {
         ["Unit / location", [generator.unit?.name, generator.location].filter(Boolean).join(", ") || "-"],
         ["Period", from || to ? `${fmtDate(from || null)} – ${fmtDate(to || null)}` : "All entries"],
         ["Cumulative hours", `${num(s.cumulative_hours)} hrs`],
-        ["Fuel consumed", `${num(s.fuel_consumed_litres)} L`],
-        ["Average use", s.litres_per_hour != null ? `${num(s.litres_per_hour, 2)} L/hr` : "-"],
+        // With a period chosen, the header matches the daily fuel total below it.
+        ["Fuel consumed", `${num(filtered ? dayTotals.used : s.fuel_consumed_litres)} L`],
+        ["Average use", (filtered ? totalLph : s.litres_per_hour) != null ? `${num(filtered ? totalLph : s.litres_per_hour, 2)} L/hr` : "-"],
         ["Fuel balance", s.fuel_balance_litres != null ? `${num(s.fuel_balance_litres)} L` : "-"],
         ["Next service", service.text],
       ],
@@ -164,7 +181,21 @@ export const GeneratorDetailsPage = () => {
             `${litres(d.fuel_closing_litres)}${d.closing_source === "day" ? ` (signed: ${d.fuel_day?.operator_name})` : ""}`,
             litres(d.fuel_consumed_litres),
             d.litres_per_hour !== null ? num(d.litres_per_hour, 2) : "–",
-          ]),
+          ]).concat(
+            days.length
+              ? [[
+                  "TOTAL",
+                  String(dayTotals.runs),
+                  `${hoursMinutes(dayTotals.hours)} (${num(dayTotals.hours, 2)} h)`,
+                  "",
+                  "",
+                  num(dayTotals.received),
+                  "",
+                  `${num(dayTotals.used)}${dayTotals.unmeasured ? " *" : ""}`,
+                  totalLph !== null ? num(totalLph, 2) : "–",
+                ]]
+              : [],
+          ),
           empty: "No days recorded",
         },
         {
@@ -423,6 +454,24 @@ export const GeneratorDetailsPage = () => {
           loading={daysLoading}
           rowKey={(d) => d.date}
           empty="No days recorded yet."
+          footer={{
+            date: "TOTAL",
+            runs: dayTotals.runs,
+            hrs: (
+              <span className="whitespace-nowrap">
+                {hoursMinutes(dayTotals.hours)}
+                <span className="opacity-60 font-normal"> ({num(dayTotals.hours, 2)} h)</span>
+              </span>
+            ),
+            recv: dayTotals.received ? num(dayTotals.received) : "–",
+            used: (
+              <span title={dayTotals.unmeasured ? `${dayTotals.unmeasured} day(s) without an opening or closing figure aren't included` : undefined}>
+                {litres(dayTotals.used)}
+                {dayTotals.unmeasured > 0 && <span className="text-amber-600 dark:text-amber-300"> *</span>}
+              </span>
+            ),
+            lph: totalLph !== null ? num(totalLph, 2) : "–",
+          }}
           columns={[
             { key: "date", label: "Date", render: (d) => <span className="whitespace-nowrap font-semibold">{fmtDate(d.date)}</span> },
             { key: "runs", label: "Times used", render: (d) => d.runs },

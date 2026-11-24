@@ -130,6 +130,7 @@ export function SqTable<T>({
   onRowClick,
   empty = "No records found.",
   loading,
+  footer,
 }: {
   rows: T[];
   columns: SqColumn<T>[];
@@ -137,6 +138,8 @@ export function SqTable<T>({
   onRowClick?: (row: T) => void;
   empty?: string;
   loading?: boolean;
+  /** Optional totals row under the table, keyed by column key. */
+  footer?: Partial<Record<string, React.ReactNode>>;
 }) {
   const { isDark } = useTheme();
 
@@ -195,6 +198,17 @@ export function SqTable<T>({
             </tr>
           ))}
         </tbody>
+        {footer && (
+          <tfoot>
+            <tr className={cn("border-t-2 font-bold", isDark ? "border-[#0A4D66]/60" : "border-slate-300")}>
+              {columns.map((c) => (
+                <td key={c.key} className={cn("py-2.5 px-3 align-top", c.align === "right" && "text-right")}>
+                  {footer[c.key] ?? null}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

@@ -9,6 +9,7 @@ import { useFieldClass, useSqPermissions } from "@/features/safety/components/sq
 import { useGetGeneratorsQuery, type Generator } from "../api";
 import { GENERATOR_STATUS_LABEL, GENERATOR_STATUS_TONE, fmtDate, num, serviceCountdown } from "../generatorHelpers";
 import { GeneratorFormModal } from "./GeneratorFormModal";
+import { CombinedUsageReport } from "./CombinedUsageReport";
 
 /** "Generators" tab of the Assets page. */
 export const GeneratorsTab = () => {
@@ -188,6 +189,8 @@ export const GeneratorsTab = () => {
           <p className="text-xs text-center py-10 opacity-60">{isLoading ? "Loading…" : "No generators yet."}</p>
         )}
       </SqPanel>
+
+      {has("generator-usage-logs.viewAny") && all.length > 0 && <CombinedUsageReport generators={all} />}
 
       {adding && <GeneratorFormModal generator={null} onClose={() => setAdding(false)} onSaved={open} />}
     </div>

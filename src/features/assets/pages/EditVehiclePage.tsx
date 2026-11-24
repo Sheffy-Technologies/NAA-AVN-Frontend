@@ -9,7 +9,7 @@ import {
   useUpdateVehicleMutation,
 } from "@/features/assets/api";
 import { VehicleRegisterInputs } from "@/features/assets/components/VehicleRegisterInputs";
-import { emptyVehicleRegisterValues, type VehicleRegisterValues } from "@/features/assets/vehicleHelpers";
+import { emptyVehicleRegisterValues, vehicleSaveError, type VehicleRegisterValues } from "@/features/assets/vehicleHelpers";
 
 type VehicleFormValues = {
   name: string;
@@ -173,8 +173,8 @@ export const EditVehiclePage = () => {
       }).unwrap();
 
       navigate(`/dashboard/assets/vehicles/${vehicleId}`);
-    } catch {
-      setSubmitError("Failed to update vehicle. Please try again.");
+    } catch (err) {
+      setSubmitError(vehicleSaveError(err, "Failed to update vehicle. Please try again."));
     }
   };
 

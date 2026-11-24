@@ -8,7 +8,7 @@ import {
   useGetVehicleTypesQuery,
 } from "@/features/assets/api";
 import { VehicleRegisterInputs } from "@/features/assets/components/VehicleRegisterInputs";
-import { emptyVehicleRegisterValues, type VehicleRegisterValues } from "@/features/assets/vehicleHelpers";
+import { emptyVehicleRegisterValues, vehicleSaveError, type VehicleRegisterValues } from "@/features/assets/vehicleHelpers";
 
 type VehicleFormValues = {
   name: string;
@@ -142,8 +142,8 @@ export const AddVehiclePage = () => {
       }).unwrap();
 
       navigate("/dashboard/assets");
-    } catch {
-      setSubmitError("Failed to save vehicle. Please try again.");
+    } catch (err) {
+      setSubmitError(vehicleSaveError(err, "Failed to save vehicle. Please try again."));
     }
   };
 

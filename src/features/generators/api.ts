@@ -180,6 +180,55 @@ export type MaintenanceLogPayload = Pick<
   "service_date" | "hour_meter_reading" | "maintenance_type" | "description" | "performed_by" | "cost" | "resets_service_counter"
 >;
 
+/** One generator's figures in the combined usage report (GeneratorUsageService::report()). */
+export type GeneratorUsageReportRow = {
+  generator_id: number;
+  name: string;
+  unit: string | null;
+  capacity_kva: number | null;
+  status: GeneratorStatus;
+  runs: number;
+  days_run: number;
+  hours_worked: number;
+  hour_meter_start: number;
+  hour_meter_end: number;
+  fuel_opening_litres: number | null;
+  fuel_received_litres: number;
+  fuel_consumed_litres: number;
+  fuel_closing_litres: number | null;
+  litres_per_hour: number | null;
+  /** Days with runs but no opening/closing figure: their fuel isn't counted. */
+  unmeasured_days: number;
+  measured_hours: number;
+};
+
+export type GeneratorUsageReport = {
+  period: { from: string; to: string };
+  totals: {
+    generators: number;
+    generators_run: number;
+    runs: number;
+    hours_worked: number;
+    fuel_opening_litres: number | null;
+    fuel_received_litres: number;
+    fuel_consumed_litres: number;
+    fuel_closing_litres: number | null;
+    litres_per_hour: number | null;
+    unmeasured_days: number;
+    measured_hours: number;
+  };
+  generators: GeneratorUsageReportRow[];
+  days: Array<{
+    date: string;
+    generators_run: number;
+    runs: number;
+    hours_worked: number;
+    fuel_received_litres: number;
+    fuel_consumed_litres: number;
+    unmeasured_generators: number;
+  }>;
+};
+
 export const generatorsApi = createApi({
   reducerPath: "generatorsApi",
   baseQuery: axiosBaseQuery(),
@@ -188,6 +237,10 @@ export const generatorsApi = createApi({
     getGenerators: builder.query<Generator[], { q?: string; status?: string; unit_id?: number } | void>({
       query: (params) => ({ url: "/generators", method: "GET", params: params ?? undefined }),
       providesTags: ["Generators"],
+    }),
+    getGeneratorUsageReport: builder.query<GeneratorUsageReport, { from: string; to: string; generator_ids?: number[] }>({
+      query: (params) => ({ url: "/generators/usage-report", method: "GET", params }),
+      providesTags: ["UsageLogs", "FuelDays"],
     }),
     getGenerator: builder.query<GeneratorDetails, number>({
       query: (id) => ({ url: `/generators/${id}`, method: "GET" }),
@@ -262,6 +315,7 @@ export const generatorsApi = createApi({
 });
 
 export const {
+  useGetGeneratorUsageReportQuery,
   useGetGeneratorsQuery,
   useGetGeneratorQuery,
   useCreateGeneratorMutation,
