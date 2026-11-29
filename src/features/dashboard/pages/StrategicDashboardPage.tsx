@@ -160,15 +160,11 @@ const StatCard = ({
 export const StrategicDashboardPage = () => {
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch, isFetching } = useGetStrategicDashboardQuery();
-  const [mapView, setMapView] = useState<MapView>("ongoing");
+  // null until the user picks a view themselves; until then the default follows the data.
+  const [chosenMapView, setMapView] = useState<MapView | null>(null);
   const [showUnits, setShowUnits] = useState(true);
   const [expandedGrounded, setExpandedGrounded] = useState(false);
   const [maintenanceFilter, setMaintenanceFilter] = useState<"none" | "overdue" | "due_soon">("none");
-
-  const visibleOperations = useMemo(
-    () => (data?.operations ?? []).filter((operation) => matchesView(operation.status, mapView)),
-    [data, mapView],
-  );
 
   const viewCounts = useMemo(() => {
     const counts: Record<MapView, number> = { ongoing: 0, planned: 0, completed: 0 };
@@ -179,6 +175,14 @@ export const StrategicDashboardPage = () => {
     });
     return counts;
   }, [data]);
+
+  // Default to Completed unless something is ongoing.
+  const mapView: MapView = chosenMapView ?? (viewCounts.ongoing > 0 ? "ongoing" : "completed");
+
+  const visibleOperations = useMemo(
+    () => (data?.operations ?? []).filter((operation) => matchesView(operation.status, mapView)),
+    [data, mapView],
+  );
 
   if (isLoading) {
     return (
