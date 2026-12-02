@@ -131,6 +131,15 @@ export type TrackerFleetRow = TrackerAssetHeader & {
   open_work_orders: number;
 };
 
+/** Overdue / due-soon tracker items across the fleet (Maintenance Hub overview). */
+export type TrackerDueItem = TrackerItem & { asset: TrackerAssetHeader };
+
+export type TrackerDueItemsResponse = {
+  item_count: number;
+  counts: TrackerCounts;
+  data: TrackerDueItem[];
+};
+
 export type TrackerOptions = {
   categories: { value: TrackerCategory; label: string }[];
   bases: { value: TrackerBasis; label: string; fields: (keyof TrackerItemFields)[] }[];
@@ -469,6 +478,10 @@ export const trackerApi = maintenanceApi
         query: () => ({ url: "/maintenance-tracking/fleet", method: "GET" }),
         providesTags: ["TrackerFleet"],
       }),
+      getTrackerDueItems: builder.query<TrackerDueItemsResponse, { categories?: TrackerCategory[] } | void>({
+        query: (params) => ({ url: "/maintenance-tracking/due-items", method: "GET", params: params?.categories ? { categories: params.categories } : undefined }),
+        providesTags: ["TrackerFleet"],
+      }),
       getTrackerSheet: builder.query<TrackerSheet, { assetId: number; asOf?: string }>({
         query: ({ assetId, asOf }) => ({ url: `/maintenance-tracking/assets/${assetId}`, method: "GET", params: asOf ? { as_of: asOf } : undefined }),
         providesTags: (_r, _e, { assetId }) => [SHEET(assetId)],
@@ -704,6 +717,7 @@ export const {
   useGetTrackerOptionsQuery,
   useSetAutoRaiseWorkOrdersMutation,
   useGetTrackerFleetQuery,
+  useGetTrackerDueItemsQuery,
   useGetTrackerSheetQuery,
   useUpdateTrackerCountersMutation,
   useCreateTrackerItemMutation,

@@ -30,6 +30,7 @@ import {
   type ProcurementSubTabKey,
 } from "@/features/inventory/components/ProcurementSection";
 import { onInteractiveRowClick } from "@/features/inventory/inventoryUtils";
+import { hubStockFlags } from "./hubStockStatus";
 
 export type MaintenanceInventorySubTab =
   | "stocks"
@@ -211,26 +212,12 @@ export const MaintenanceInventorySection = ({
     const now = new Date();
 
     for (const item of inventories) {
-      const currentStock = Number(item.current_stock) || 0;
-      const reorderLevel = Number(item.re_order_level) || 0;
-      totalStock += currentStock;
+      totalStock += Number(item.current_stock) || 0;
 
-      const isItemExpired = Boolean(
-        item.expiry_date &&
-          !Number.isNaN(new Date(item.expiry_date).getTime()) &&
-          new Date(item.expiry_date) < now,
-      );
-
-      const level = (item.stock_level ?? "").toLowerCase();
-      const isItemCritical =
-        level === "critical" || (reorderLevel > 0 && currentStock <= 0);
-      const isItemLow =
-        level === "low" ||
-        (reorderLevel > 0 && currentStock <= reorderLevel && !isItemCritical);
-
-      if (isItemExpired) expired++;
-      if (isItemCritical) criticalStock++;
-      else if (isItemLow) lowStock++;
+      const flags = hubStockFlags(item, now);
+      if (flags.expired) expired++;
+      if (flags.critical) criticalStock++;
+      else if (flags.low) lowStock++;
     }
 
     return {
@@ -259,23 +246,10 @@ export const MaintenanceInventorySection = ({
 
       if (stockStatusFilter === "all") return true;
 
-      const currentStock = Number(item.current_stock) || 0;
-      const reorderLevel = Number(item.re_order_level) || 0;
-      const level = (item.stock_level ?? "").toLowerCase();
-      const isItemExpired = Boolean(
-        item.expiry_date &&
-          !Number.isNaN(new Date(item.expiry_date).getTime()) &&
-          new Date(item.expiry_date) < now,
-      );
-      const isItemCritical =
-        level === "critical" || (reorderLevel > 0 && currentStock <= 0);
-      const isItemLow =
-        level === "low" ||
-        (reorderLevel > 0 && currentStock <= reorderLevel && !isItemCritical);
-
-      if (stockStatusFilter === "expired") return isItemExpired;
-      if (stockStatusFilter === "critical") return isItemCritical;
-      if (stockStatusFilter === "low") return isItemLow;
+      const flags = hubStockFlags(item, now);
+      if (stockStatusFilter === "expired") return flags.expired;
+      if (stockStatusFilter === "critical") return flags.critical;
+      if (stockStatusFilter === "low") return flags.low;
 
       return true;
     });

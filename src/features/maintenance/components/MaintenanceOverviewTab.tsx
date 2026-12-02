@@ -6,11 +6,15 @@ import { useTheme } from "@/context/ThemeContext";
 import { MetricCard, type MetricBadgeColor } from "@/shared/ui/metric/MetricCard";
 import {
   useGetMaintenanceMetricsQuery,
-  useGetMaintenanceDueItemsQuery,
   useGetWorkOrdersQuery,
 } from "@/features/maintenance/api";
+import { useGetTrackerDueItemsQuery, type TrackerDueItem } from "@/features/maintenance/tracker/api";
+import { CATEGORY_TABS, UNIT_LABEL, fmt, fmtDate } from "@/features/maintenance/tracker/trackerHelpers";
 import { useGetAssetsQuery } from "@/features/assets/api";
-import { useGetPurchaseOrdersQuery, useGetInventoriesQuery } from "@/features/inventory/api";
+import { useGetPurchaseOrdersQuery } from "@/features/inventory/api";
+import { useGetHubStockQuery } from "@/features/maintenance/tracker/api";
+import { useHubPermissions } from "./hubPermissions";
+import { hubStockFlags, hubStockPrimaryAlert, type HubStockAlert } from "./hubStockStatus";
 
 type MaintenanceOverviewTabProps = {
   onNavigateTab: (tabId: "maintenance" | "work-orders" | "inventory", subTabId?: string) => void;
@@ -28,10 +32,17 @@ export const MaintenanceOverviewTab = ({
 
   const { data: metricsData } = useGetMaintenanceMetricsQuery();
   const { data: aircraftData, isLoading: isAircraftLoading } = useGetAssetsQuery({ type: "aircraft" });
-  const { data: dueItemsData } = useGetMaintenanceDueItemsQuery({ asset_type: "aircraft" });
+  // Same items and arithmetic as Maintenance → Maintenance Tracking (its two
+  // component tabs), so these counts match the lists there.
+  const { data: dueItemsData } = useGetTrackerDueItemsQuery({ categories: ["component", "engine"] });
   const { data: purchaseOrdersData } = useGetPurchaseOrdersQuery();
   const { data: workOrdersData } = useGetWorkOrdersQuery();
-  const { data: inventories = [], isLoading: isInventoriesLoading } = useGetInventoriesQuery();
+  // The Hub's own stock (MNT-HUB), as on the Hub's Inventory tab, not every store.
+  const hub = useHubPermissions();
+  const canOpenInventory = hub.has("inventories.view");
+  const { data: inventories = [], isLoading: isInventoriesLoading } = useGetHubStockQuery(undefined, {
+    skip: !hub.canView,
+  });
 
   const summary = metricsData?.summary;
   const recentWorkOrders = useMemo(() => {
@@ -49,8 +60,8 @@ export const MaintenanceOverviewTab = ({
   }, [workOrdersData, metricsData]);
 
   const dueItems = useMemo(() => dueItemsData?.data ?? [], [dueItemsData]);
-  const overdueCount = dueItemsData?.counts_by_status?.overdue ?? dueItems.filter((i) => i.status === "overdue").length;
-  const dueSoonCount = dueItemsData?.counts_by_status?.due_soon ?? dueItems.filter((i) => i.status === "due_soon").length;
+  const overdueCount = dueItemsData?.counts?.overdue ?? 0;
+  const dueSoonCount = dueItemsData?.counts?.due_soon ?? 0;
 
   // Filter state for Due / Overdue Components
   const [dueComponentFilter, setDueComponentFilter] = useState<"all" | "overdue" | "due_soon">("all");
@@ -58,8 +69,8 @@ export const MaintenanceOverviewTab = ({
   const [sparesWatchFilter, setSparesWatchFilter] = useState<"all" | "low" | "expired" | "critical">("all");
 
   const filteredDueItems = useMemo(() => {
-    if (dueComponentFilter === "overdue") return dueItems.filter((i) => i.status === "overdue");
-    if (dueComponentFilter === "due_soon") return dueItems.filter((i) => i.status === "due_soon");
+    if (dueComponentFilter === "overdue") return dueItems.filter((i) => i.tracking.status === "overdue");
+    if (dueComponentFilter === "due_soon") return dueItems.filter((i) => i.tracking.status === "due_soon");
     return dueItems;
   }, [dueItems, dueComponentFilter]);
 
@@ -69,47 +80,32 @@ export const MaintenanceOverviewTab = ({
     return inventories.reduce((sum, item) => sum + (Number(item.current_stock) || 0), 0);
   }, [inventories]);
 
+  // Same rules and counts as the Hub's Inventory tab (hubStockStatus.ts).
   const { criticalCount, lowStockCount, expiredCount, alertInventoryItems } = useMemo(() => {
+    const BADGE: Record<HubStockAlert, string> = { critical: "Critical", expired: "Expired", low: "Low Stock" };
+    const now = new Date();
     let critical = 0;
     let low = 0;
     let expired = 0;
     const alertList: Array<{
       item: (typeof inventories)[0];
-      alertType: "critical" | "expired" | "low";
+      alertType: HubStockAlert;
       badgeText: string;
+      flags: ReturnType<typeof hubStockFlags>;
     }> = [];
 
-    const now = new Date();
-
     for (const item of inventories) {
-      const isItemExpired = Boolean(
-        item.expiry_date && !Number.isNaN(new Date(item.expiry_date).getTime()) && new Date(item.expiry_date) < now,
-      );
+      const flags = hubStockFlags(item, now);
+      if (flags.expired) expired++;
+      if (flags.critical) critical++;
+      else if (flags.low) low++;
 
-      const level = (item.stock_level ?? "").toLowerCase();
-      const currentStock = Number(item.current_stock) || 0;
-      const reorderLevel = Number(item.re_order_level) || 0;
-
-      const isItemCritical =
-        level === "critical" || level === "out of stock" || (reorderLevel > 0 && currentStock <= 0) || currentStock <= 0;
-      const isItemLow = (level === "low" || (reorderLevel > 0 && currentStock <= reorderLevel)) && !isItemCritical;
-
-      if (isItemExpired) {
-        expired++;
-        alertList.push({ item, alertType: "expired", badgeText: "Expired" });
-      } else if (isItemCritical) {
-        critical++;
-        alertList.push({ item, alertType: "critical", badgeText: "Critical" });
-      } else if (isItemLow) {
-        low++;
-        alertList.push({ item, alertType: "low", badgeText: "Low Stock" });
-      }
+      const alertType = hubStockPrimaryAlert(flags);
+      if (alertType) alertList.push({ item, alertType, badgeText: BADGE[alertType], flags });
     }
 
-    alertList.sort((a, b) => {
-      const priority = { critical: 0, expired: 1, low: 2 };
-      return priority[a.alertType] - priority[b.alertType];
-    });
+    const priority: Record<HubStockAlert, number> = { critical: 0, expired: 1, low: 2 };
+    alertList.sort((a, b) => priority[a.alertType] - priority[b.alertType]);
 
     return {
       criticalCount: critical,
@@ -121,44 +117,37 @@ export const MaintenanceOverviewTab = ({
 
   const filteredAlertInventoryItems = useMemo(() => {
     if (sparesWatchFilter === "all") return alertInventoryItems;
-    return alertInventoryItems.filter((a) => a.alertType === sparesWatchFilter);
+    return alertInventoryItems.filter((a) => a.flags[sparesWatchFilter]);
   }, [alertInventoryItems, sparesWatchFilter]);
 
-  // Formatter for hours, cycles, and calendar months due/overdue
-  const formatDueItemSubtitle = (item: (typeof dueItems)[0]) => {
-    const isOverdue = item.status === "overdue";
+  // Remaining life / time, worded as the tracker shows it.
+  const formatDueItemSubtitle = (item: TrackerDueItem) => {
+    const t = item.tracking;
+    const isOverdue = t.status === "overdue";
     const parts: string[] = [];
 
-    if (item.hours_remaining !== null) {
-      const h = Math.abs(item.hours_remaining);
-      parts.push(isOverdue ? `${h.toLocaleString()} hrs overdue` : `${h.toLocaleString()} hrs left`);
+    if (t.remaining !== null) {
+      const amount = `${fmt(Math.abs(t.remaining))} ${UNIT_LABEL[t.unit]}`;
+      parts.push(isOverdue ? `${amount} overdue` : `${amount} left`);
+    }
+    if (!isOverdue && t.percent_remaining !== null) {
+      parts.push(`${Math.round(t.percent_remaining * 100)}% of life left`);
+    }
+    if (t.due_date) {
+      parts.push(`Due ${fmtDate(t.due_date)}`);
     }
 
-    if (item.cycles_remaining !== null) {
-      const c = Math.abs(item.cycles_remaining);
-      parts.push(isOverdue ? `${c} cyc overdue` : `${c} cyc left`);
-    }
-
-    if (item.days_remaining !== null) {
-      const d = Math.abs(item.days_remaining);
-      const mo = Math.ceil(d / 30);
-      if (isOverdue) {
-        parts.push(`${d} days (${mo} mo) overdue`);
-      } else {
-        parts.push(d <= 30 ? `${d} days left (<1 mo)` : `${mo} mo left (${d} days)`);
-      }
-    }
-
-    if (parts.length > 0) {
-      return parts.join(" · ");
-    }
-
-    if (item.projected_due_date || item.next_due_date) {
-      return `Due: ${formatDate(item.projected_due_date || item.next_due_date)}`;
-    }
-
-    return isOverdue ? "Overdue for maintenance" : "Inspection scheduled";
+    return parts.length > 0 ? parts.join(" · ") : isOverdue ? "Overdue for maintenance" : "Due soon";
   };
+
+  const categoryLabel = (item: TrackerDueItem) =>
+    CATEGORY_TABS.find((tab) => tab.category === item.category)?.label ?? item.category;
+
+  // Opens the aircraft's tracker list for that category, filtered to the item's status.
+  const openDueItem = (item: TrackerDueItem) =>
+    navigate(
+      `/dashboard/maintenance/tracking?aircraft=${item.asset.id}&view=${item.category}&status=${item.tracking.status}`,
+    );
 
   // Fleet Readiness Calculation
   const totalAircraft = aircraftData?.length ?? 0;
@@ -233,7 +222,7 @@ export const MaintenanceOverviewTab = ({
       {
         id: "total_components",
         label: "Components Tracked",
-        value: String(dueItemsData?.count ?? dueItems.length),
+        value: String(dueItemsData?.item_count ?? 0),
         icon: "mdi:cogs",
         badge: `${overdueCount} Overdue`,
         badgeColor: overdueCount > 0 ? "red" : "emerald",
@@ -260,7 +249,6 @@ export const MaintenanceOverviewTab = ({
       workOrdersData,
       purchaseOrdersData,
       dueItemsData,
-      dueItems.length,
       overdueCount,
       totalInventoryItems,
       totalStockCount,
@@ -513,12 +501,12 @@ export const MaintenanceOverviewTab = ({
             ) : (
               <div className="space-y-2.5">
                 {filteredDueItems.slice(0, 5).map((item, idx) => {
-                  const isOverdue = item.status === "overdue";
-                  const isDueSoon = item.status === "due_soon";
+                  const isOverdue = item.tracking.status === "overdue";
+                  const isDueSoon = item.tracking.status === "due_soon";
                   return (
                     <div
-                      key={`${item.part_type}-${item.part_id}-${idx}`}
-                      onClick={() => onNavigateTab("maintenance", "tracking")}
+                      key={`${item.id}-${idx}`}
+                      onClick={() => openDueItem(item)}
                       className={cn(
                         "flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors",
                         isOverdue
@@ -536,9 +524,9 @@ export const MaintenanceOverviewTab = ({
                     >
                       <div className="min-w-0 pr-3">
                         <div className="text-xs font-semibold truncate">
-                          {item.part_label}
+                          {item.label}
                           <span className="font-normal opacity-80 text-[11px] ml-1.5">
-                            ({item.asset_name})
+                            ({item.asset.registration} · {categoryLabel(item)})
                           </span>
                         </div>
                         <div
@@ -682,12 +670,14 @@ export const MaintenanceOverviewTab = ({
                     <div
                       key={item.id}
                       onClick={() =>
-                        navigate(`/dashboard/inventory/${item.id}`, {
-                          state: {
-                            from: "/dashboard/maintenance",
-                            fromLabel: "Maintenance Hub Overview",
-                          },
-                        })
+                        canOpenInventory
+                          ? navigate(`/dashboard/inventory/${item.id}`, {
+                              state: {
+                                from: "/dashboard/maintenance",
+                                fromLabel: "Maintenance Hub Overview",
+                              },
+                            })
+                          : onNavigateTab("inventory", "stocks")
                       }
                       className={cn(
                         "flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors",

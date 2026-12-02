@@ -1,3 +1,4 @@
+import naavnCrest from "@/assets/naavn-crest.png";
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/shared/ui/button/Button";
@@ -196,7 +197,7 @@ export const LoginPage = () => {
           className={`w-20 h-20 rounded-full overflow-hidden flex items-center justify-center ${isDark ? "bg-[#001219]" : "bg-gray-100"}`}
         >
           <img
-            src="/images/logo.png"
+            src={naavnCrest}
             alt="Nigerian Army Aviation logo"
             className="w-full h-full object-contain"
           />

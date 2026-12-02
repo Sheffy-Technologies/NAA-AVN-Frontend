@@ -4,6 +4,7 @@ import { DigitalSignatureModal } from "./DigitalSignatureModal";
 import { useSignAfterActionReportMutation, type AfterActionReport } from "../api";
 import { useAppDispatch, useAppSelector } from "@/shared/hooks/redux";
 import { showToast } from "@/shared/store/toastSlice";
+import { useTheme } from "@/context/ThemeContext";
 
 export interface SignerRowData {
   appointment: "Commanding officer" | "Pilot in Command" | "CO Pilot";
@@ -45,6 +46,51 @@ export const AARSignatureTable = ({
   onUpdateSigner,
 }: AARSignatureTableProps) => {
   const dispatch = useAppDispatch();
+  const { isDark } = useTheme();
+  // Explicit light/dark palette: the global light-mode overrides in tailwind.css
+  // lighten the dark #001219/#001825 backgrounds but leave gray-100..300 text,
+  // which made the signer details unreadable in light mode.
+  const t = isDark
+    ? {
+        title: "text-gray-300",
+        muted: "text-gray-400",
+        frame: "border-[#374151] bg-[#001219]",
+        cellBorder: "border-[#374151]",
+        divide: "divide-[#374151]",
+        rowEven: "bg-[#001219]",
+        rowOdd: "bg-[#001825]",
+        rowHover: "hover:bg-[#002433]",
+        name: "text-gray-100",
+        strong: "text-gray-200",
+        rank: "text-gray-300",
+        serviceNo: "text-[#7FD5FF]",
+        empty: "text-gray-500",
+        input: "bg-[#001219] border-[#0A4D66]/60 text-white placeholder:text-gray-500",
+        inputSub: "bg-[#001219] border-[#0A4D66]/40 text-gray-300 placeholder:text-gray-500",
+        signed: "text-emerald-400",
+        pilotIcon: "text-[#7FD5FF]",
+        coIcon: "text-amber-400",
+      }
+    : {
+        title: "text-slate-800",
+        muted: "text-slate-500",
+        frame: "border-slate-400 bg-white",
+        cellBorder: "border-slate-300",
+        divide: "divide-slate-300",
+        rowEven: "bg-white",
+        rowOdd: "bg-slate-50",
+        rowHover: "hover:bg-sky-50",
+        name: "text-slate-900",
+        strong: "text-slate-800",
+        rank: "text-slate-700",
+        serviceNo: "text-sky-700",
+        empty: "text-slate-400",
+        input: "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400",
+        inputSub: "bg-white border-slate-300 text-slate-700 placeholder:text-slate-400",
+        signed: "text-emerald-700",
+        pilotIcon: "text-sky-600",
+        coIcon: "text-amber-600",
+      };
   const currentUser = useAppSelector((state) => state.auth.user);
   const [signReport, { isLoading: isSigning }] = useSignAfterActionReportMutation();
 
@@ -196,31 +242,31 @@ export const AARSignatureTable = ({
       {/* Table Title and Status header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-2">
-            <Icon icon="mdi:certificate-outline" className="w-4 h-4 text-[#7FD5FF]" />
+          <h4 className={`text-xs font-bold uppercase tracking-wider ${t.title} flex items-center gap-2`}>
+            <Icon icon="mdi:certificate-outline" className={`w-4 h-4 ${t.pilotIcon}`} />
             AAR Authentication & Signatures
           </h4>
-          <p className="text-[11px] text-gray-400">
+          <p className={`text-[11px] ${t.muted}`}>
             Sign-off by the Commanding Officer, Pilot in Command, and Co-Pilot.
           </p>
         </div>
 
         {report && (
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-gray-400">Approval Status:</span>
+            <span className={t.muted}>Approval Status:</span>
             {(() => {
               // "signed" = all signatures in, awaiting the approval workflow;
               // without a workflow the CO's signature approves directly.
               const state =
                 report.status === "approved"
-                  ? { label: "Fully Approved", cls: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" }
+                  ? { label: "Fully Approved", cls: `bg-emerald-500/10 ${isDark ? "text-emerald-400" : "text-emerald-700"} border-emerald-500/30` }
                   : report.status === "rejected"
-                    ? { label: "Rejected", cls: "bg-red-500/10 text-red-400 border-red-500/30" }
+                    ? { label: "Rejected", cls: `bg-red-500/10 ${isDark ? "text-red-400" : "text-red-700"} border-red-500/30` }
                     : report.status === "signed"
-                      ? { label: "Signed · Awaiting Approval", cls: "bg-amber-500/10 text-amber-400 border-amber-500/30" }
+                      ? { label: "Signed · Awaiting Approval", cls: `bg-amber-500/10 ${isDark ? "text-amber-400" : "text-amber-700"} border-amber-500/30` }
                       : report.status === "partially_signed" || Boolean(report.pic_signature) || Boolean(report.copilot_signature)
-                        ? { label: "Partially Signed", cls: "bg-amber-500/10 text-amber-400 border-amber-500/30" }
-                        : { label: "Awaiting Signatures", cls: "bg-blue-500/10 text-[#7FD5FF] border-[#7FD5FF]/30" };
+                        ? { label: "Partially Signed", cls: `bg-amber-500/10 ${isDark ? "text-amber-400" : "text-amber-700"} border-amber-500/30` }
+                        : { label: "Awaiting Signatures", cls: `bg-blue-500/10 ${isDark ? "text-[#7FD5FF] border-[#7FD5FF]/30" : "text-sky-700 border-sky-500/30"}` };
               return (
                 <span className={`px-2.5 py-1 rounded-full font-semibold uppercase text-[10px] tracking-wide border ${state.cls}`}>
                   {state.label}
@@ -232,8 +278,8 @@ export const AARSignatureTable = ({
       </div>
 
       {/* Military Specification Table */}
-      <div className="overflow-x-auto rounded-xl border-2 border-[#374151] bg-[#001219] shadow-lg">
-        <table className="w-full border-collapse text-left text-xs text-white">
+      <div className={`overflow-x-auto rounded-xl border-2 ${t.frame} shadow-lg`}>
+        <table className={`w-full border-collapse text-left text-xs ${t.name}`}>
           <thead>
             <tr className="bg-[#9CA3AF] text-black font-extrabold uppercase border-b-2 border-black tracking-wider text-center sm:text-xs text-[11px]">
               <th className="border-r-2 border-black py-3 px-4 w-[34%]">
@@ -250,7 +296,7 @@ export const AARSignatureTable = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y-2 divide-[#374151]">
+          <tbody className={`divide-y-2 ${t.divide}`}>
             {rows.map((row, index) => {
               const hasSigned = Boolean(row.signature);
 
@@ -258,11 +304,11 @@ export const AARSignatureTable = ({
                 <tr
                   key={row.appointment}
                   className={`transition-colors ${
-                    index % 2 === 0 ? "bg-[#001219]" : "bg-[#001825]"
-                  } hover:bg-[#002433]`}
+                    index % 2 === 0 ? t.rowEven : t.rowOdd
+                  } ${t.rowHover}`}
                 >
                   {/* Column 1: NAME AND SERVICE NUMBER */}
-                  <td className="border-r-2 border-[#374151] px-4 py-3 font-semibold text-gray-200">
+                  <td className={`border-r-2 ${t.cellBorder} px-4 py-3 font-semibold ${t.strong}`}>
                     {isFormMode ? (
                       <div className="space-y-1">
                         <input
@@ -278,7 +324,7 @@ export const AARSignatureTable = ({
                                 : "copilot";
                             onUpdateSigner?.(mapRole, "name", e.target.value);
                           }}
-                          className="w-full bg-[#001219] border border-[#0A4D66]/60 rounded px-2.5 py-1 text-xs text-white focus:outline-none focus:border-[#7FD5FF]"
+                          className={`w-full border ${t.input} rounded px-2.5 py-1 text-xs focus:outline-none focus:border-[#7FD5FF]`}
                         />
                         <input
                           type="text"
@@ -293,28 +339,28 @@ export const AARSignatureTable = ({
                                 : "copilot";
                             onUpdateSigner?.(mapRole, "serviceNumber", e.target.value);
                           }}
-                          className="w-full bg-[#001219] border border-[#0A4D66]/40 rounded px-2.5 py-1 text-[11px] text-gray-300 focus:outline-none focus:border-[#7FD5FF] font-mono"
+                          className={`w-full border ${t.inputSub} rounded px-2.5 py-1 text-[11px] focus:outline-none focus:border-[#7FD5FF] font-mono`}
                         />
                       </div>
                     ) : (
                       <div className="flex flex-col">
-                        <span className="font-bold text-sm text-gray-100">
+                        <span className={`font-bold text-sm ${t.name}`}>
                           {row.name || "-"}
                         </span>
                         {row.serviceNumber && (
-                          <span className="text-[11px] font-mono text-[#7FD5FF]">
+                          <span className={`text-[11px] font-mono ${t.serviceNo}`}>
                             {row.serviceNumber}
                           </span>
                         )}
                         {!row.name && !row.serviceNumber && (
-                          <span className="text-gray-500 italic">Not specified</span>
+                          <span className={`${t.empty} italic`}>Not specified</span>
                         )}
                       </div>
                     )}
                   </td>
 
                   {/* Column 2: RANK */}
-                  <td className="border-r-2 border-[#374151] px-3 py-3 text-gray-300 font-medium">
+                  <td className={`border-r-2 ${t.cellBorder} px-3 py-3 ${t.rank} font-medium`}>
                     {isFormMode ? (
                       <input
                         type="text"
@@ -329,7 +375,7 @@ export const AARSignatureTable = ({
                               : "copilot";
                           onUpdateSigner?.(mapRole, "rank", e.target.value);
                         }}
-                        className="w-full bg-[#001219] border border-[#0A4D66]/60 rounded px-2.5 py-1 text-xs text-white focus:outline-none focus:border-[#7FD5FF]"
+                        className={`w-full border ${t.input} rounded px-2.5 py-1 text-xs focus:outline-none focus:border-[#7FD5FF]`}
                       />
                     ) : (
                       <span>{row.rank || "-"}</span>
@@ -337,16 +383,16 @@ export const AARSignatureTable = ({
                   </td>
 
                   {/* Column 3: APPOINTMENT */}
-                  <td className="border-r-2 border-[#374151] px-4 py-3 font-semibold text-gray-200">
+                  <td className={`border-r-2 ${t.cellBorder} px-4 py-3 font-semibold ${t.strong}`}>
                     <div className="flex items-center gap-1.5">
                       {row.appointment === "Commanding officer" && (
-                        <Icon icon="mdi:shield-star" className="w-4 h-4 text-amber-400 shrink-0" />
+                        <Icon icon="mdi:shield-star" className={`w-4 h-4 ${t.coIcon} shrink-0`} />
                       )}
                       {row.appointment === "Pilot in Command" && (
-                        <Icon icon="mdi:airplane" className="w-4 h-4 text-[#7FD5FF] shrink-0" />
+                        <Icon icon="mdi:airplane" className={`w-4 h-4 ${t.pilotIcon} shrink-0`} />
                       )}
                       {row.appointment === "CO Pilot" && (
-                        <Icon icon="mdi:account-pilot" className="w-4 h-4 text-gray-400 shrink-0" />
+                        <Icon icon="mdi:account-pilot" className={`w-4 h-4 ${t.muted} shrink-0`} />
                       )}
                       <span className="text-xs sm:text-sm">{row.appointment}</span>
                     </div>
@@ -363,8 +409,8 @@ export const AARSignatureTable = ({
                             className="h-10 w-full object-contain mx-auto"
                           />
                         </div>
-                        <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
-                          <Icon icon="mdi:check-decagram" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <div className={`flex items-center gap-1 text-[10px] ${t.signed} font-medium`}>
+                          <Icon icon="mdi:check-decagram" className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             Signed
                             {row.signedAt
@@ -394,8 +440,8 @@ export const AARSignatureTable = ({
                             </span>
                           </button>
                         ) : (
-                          <div className="flex items-center gap-1 text-gray-500 text-xs italic">
-                            <Icon icon="mdi:clock-outline" className="w-4 h-4 text-gray-500" />
+                          <div className={`flex items-center gap-1 ${t.empty} text-xs italic`}>
+                            <Icon icon="mdi:clock-outline" className="w-4 h-4" />
                             <span>
                               {isFormMode
                                 ? "Pending sign-off"

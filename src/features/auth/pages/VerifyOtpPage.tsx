@@ -1,3 +1,4 @@
+import naavnCrest from "@/assets/naavn-crest.png";
 import React, { useState } from "react";
 import { useLocation, useNavigate, Navigate, Link } from "react-router-dom";
 import { Button } from "@/shared/ui/button/Button";
@@ -148,7 +149,7 @@ export const VerifyOtpPage = () => {
           }`}
         >
           <img
-            src="/images/logo.png"
+            src={naavnCrest}
             alt="Nigerian Army Aviation logo"
             className="w-full h-full object-contain"
           />

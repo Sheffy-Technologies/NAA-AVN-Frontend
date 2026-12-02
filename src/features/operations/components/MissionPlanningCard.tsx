@@ -66,113 +66,54 @@ export const MISSION_EQUIPMENT_OPTIONS: Array<{
 
 export type FuelBurnUnit = "pds_hr" | "kg_hr" | "l_hr" | "gph";
 export type AirspeedMode = "TAS" | "IAS";
-export type AircraftProfileId =
-  | "aw109"
-  | "bell412"
-  | "mi171"
-  | "da42"
-  | "super_tucano"
-  | "custom";
+export type AircraftProfileId = "uh1h" | "magnus_fusion212";
 
 export interface AircraftProfilePreset {
   id: AircraftProfileId;
   name: string;
   designation: string;
-  category: "Light Twin Turbine" | "Medium Utility" | "Heavy Assault" | "ISR Twin Piston" | "Turboprop Strike" | "Custom";
+  category: "Medium Utility Helicopter" | "Light Trainer / Utility";
   defaultIasKts: number;
   defaultTasKts: number;
   defaultAltitudeFt: number;
   defaultBurnRatePds: number; // in Pds/hr
   emptyWeightKg: number;
   maxTakeoffWeightKg: number;
+  defaultPayloadKg: number;
   defaultConfig: MissionEquipmentConfig;
   description: string;
 }
 
 export const AIRCRAFT_PROFILES: AircraftProfilePreset[] = [
   {
-    id: "aw109",
-    name: "AgustaWestland AW109LUH",
-    designation: "Light Utility / Armed Scout Helicopter",
-    category: "Light Twin Turbine",
-    defaultIasKts: 120,
-    defaultTasKts: 130,
+    id: "uh1h",
+    name: "Bell UH-1H",
+    designation: "Medium Utility Helicopter",
+    category: "Medium Utility Helicopter",
+    defaultIasKts: 100,
+    defaultTasKts: 105,
+    defaultAltitudeFt: 3000,
+    defaultBurnRatePds: 560, // ~316 L/h Jet A-1 (~84 US GPH)
+    emptyWeightKg: 2363,
+    maxTakeoffWeightKg: 4309,
+    defaultPayloadKg: 300,
+    defaultConfig: "slick_transport",
+    description: "Single-turbine (T53-L-13) utility helicopter for troop lift, CASEVAC, resupply and utility transport.",
+  },
+  {
+    id: "magnus_fusion212",
+    name: "Magnus Fusion 212",
+    designation: "Light Trainer / Utility Aircraft",
+    category: "Light Trainer / Utility",
+    defaultIasKts: 110,
+    defaultTasKts: 115,
     defaultAltitudeFt: 4500,
-    defaultBurnRatePds: 425, // ~240 L/h Jet A-1
-    emptyWeightKg: 2100,
-    maxTakeoffWeightKg: 3175,
+    defaultBurnRatePds: 35, // ~20 L/h (Rotax 912 series)
+    emptyWeightKg: 360,
+    maxTakeoffWeightKg: 600,
+    defaultPayloadKg: 160,
     defaultConfig: "slick_transport",
-    description: "Twin-engine light utility helicopter used for tactical scout, armed escort, and MEDEVAC.",
-  },
-  {
-    id: "bell412",
-    name: "Bell 412EP Sentinel",
-    designation: "Medium Tactical Transport Helicopter",
-    category: "Medium Utility",
-    defaultIasKts: 115,
-    defaultTasKts: 125,
-    defaultAltitudeFt: 5000,
-    defaultBurnRatePds: 680, // ~384 L/h Jet A-1
-    emptyWeightKg: 3200,
-    maxTakeoffWeightKg: 5400,
-    defaultConfig: "slick_transport",
-    description: "Four-blade medium utility helicopter for tactical troop insertion, CSAR, and utility transport.",
-  },
-  {
-    id: "mi171",
-    name: "Mil Mi-171Sh / Mi-35M",
-    designation: "Heavy Assault & Combat Transport Helicopter",
-    category: "Heavy Assault",
-    defaultIasKts: 115,
-    defaultTasKts: 125,
-    defaultAltitudeFt: 4000,
-    defaultBurnRatePds: 1450, // ~818 L/h Jet A-1
-    emptyWeightKg: 7400,
-    maxTakeoffWeightKg: 13000,
-    defaultConfig: "cas_rockets",
-    description: "Heavy multi-role assault helicopter capable of carrying 24 assault troops or heavy rocket pylons.",
-  },
-  {
-    id: "da42",
-    name: "Diamond DA42 MPP Guardian",
-    designation: "Tactical Aerial Reconnaissance / ISR",
-    category: "ISR Twin Piston",
-    defaultIasKts: 135,
-    defaultTasKts: 152,
-    defaultAltitudeFt: 6500,
-    defaultBurnRatePds: 90, // ~51 L/h Jet A-1
-    emptyWeightKg: 1410,
-    maxTakeoffWeightKg: 1999,
-    defaultConfig: "isr_recon",
-    description: "Multi-purpose sensor platform with ultra-low fuel burn, long endurance loiter, and EO/IR turret.",
-  },
-  {
-    id: "super_tucano",
-    name: "A-29 Super Tucano",
-    designation: "Light Attack & Armed Reconnaissance Turboprop",
-    category: "Turboprop Strike",
-    defaultIasKts: 235,
-    defaultTasKts: 265,
-    defaultAltitudeFt: 10000,
-    defaultBurnRatePds: 460, // ~260 L/h Jet A-1
-    emptyWeightKg: 3200,
-    maxTakeoffWeightKg: 5400,
-    defaultConfig: "armed_escort",
-    description: "Single-engine turboprop light attack aircraft for CAS, border surveillance, and counter-insurgency.",
-  },
-  {
-    id: "custom",
-    name: "Custom / Mission-Specific Airframe",
-    designation: "User-Defined Tactical Profile",
-    category: "Custom",
-    defaultIasKts: 120,
-    defaultTasKts: 120,
-    defaultAltitudeFt: 5000,
-    defaultBurnRatePds: 425,
-    emptyWeightKg: 2100,
-    maxTakeoffWeightKg: 3500,
-    defaultConfig: "slick_transport",
-    description: "Custom airframe configuration with manual weight, speed, and fuel rate parameters.",
+    description: "Two-seat single-engine piston aircraft for flight training, liaison and light observation.",
   },
 ];
 
@@ -464,7 +405,7 @@ export const MissionPlanningCard = ({
 
   const createDefaultAircraft = (
     index: number,
-    profileId: AircraftProfileId = "aw109"
+    profileId: AircraftProfileId = "uh1h"
   ): MissionAircraftState => {
     const profile =
       AIRCRAFT_PROFILES.find((p) => p.id === profileId) || AIRCRAFT_PROFILES[0];
@@ -485,7 +426,7 @@ export const MissionPlanningCard = ({
       fuelUnit: "pds_hr", // Default to Pounds per hour (Pds/hr) as requested for Jet A-1!
       burnRateInput: profile.defaultBurnRatePds,
       equipmentConfig: index === 1 ? "armed_escort" : profile.defaultConfig,
-      payloadKg: index === 1 ? 200 : 300,
+      payloadKg: index === 1 ? Math.min(200, profile.defaultPayloadKg) : profile.defaultPayloadKg,
       emptyWeightKg: profile.emptyWeightKg,
       maxTakeoffWeightKg: profile.maxTakeoffWeightKg,
     };
@@ -494,7 +435,7 @@ export const MissionPlanningCard = ({
   const [aircraftList, setAircraftList] = useState<MissionAircraftState[]>(() => {
     const list: MissionAircraftState[] = [];
     for (let i = 0; i < initialAircraftCount; i++) {
-      list.push(createDefaultAircraft(i, i === 1 ? "aw109" : "aw109"));
+      list.push(createDefaultAircraft(i));
     }
     return list;
   });
@@ -510,7 +451,7 @@ export const MissionPlanningCard = ({
       if (prev.length < targetCount) {
         const added: MissionAircraftState[] = [...prev];
         for (let i = prev.length; i < targetCount; i++) {
-          added.push(createDefaultAircraft(i, "aw109"));
+          added.push(createDefaultAircraft(i));
         }
         return added;
       }
@@ -858,6 +799,7 @@ export const MissionPlanningCard = ({
       burnRateInput: convertedBurn,
       emptyWeightKg: profile.emptyWeightKg,
       maxTakeoffWeightKg: profile.maxTakeoffWeightKg,
+      payloadKg: profile.defaultPayloadKg,
       equipmentConfig: profile.defaultConfig,
     });
   };
@@ -1025,7 +967,7 @@ export const MissionPlanningCard = ({
                 />
                 <span>{ac.callsign || `AC #${idx + 1}`}</span>
                 <span className="text-[10px] opacity-75">
-                  ({profile?.name.split(" ")[0] || "Custom"})
+                  ({profile?.name || "Custom"})
                 </span>
               </button>
             );
@@ -1038,7 +980,7 @@ export const MissionPlanningCard = ({
                 const nextIdx = aircraftList.length;
                 setAircraftList((prev) => [
                   ...prev,
-                  createDefaultAircraft(nextIdx, "aw109"),
+                  createDefaultAircraft(nextIdx),
                 ]);
                 setSelectedAircraftIdx(nextIdx);
               }}
@@ -2237,7 +2179,7 @@ export const MissionPlanningCard = ({
                 />
                 <span>{ac.callsign}</span>
                 <span className="text-[10px] opacity-75">
-                  ({profile?.name.split(" ")[0] || "Custom"})
+                  ({profile?.name || "Custom"})
                 </span>
               </button>
             );

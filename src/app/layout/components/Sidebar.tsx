@@ -1,3 +1,4 @@
+import naavnCrest from "@/assets/naavn-crest.png";
 import { useMemo } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
@@ -310,12 +311,24 @@ export const Sidebar = () => {
       className={`w-64 border-r flex flex-col h-screen ${sidebarBg} ${defaultText}`}
     >
       {/* Logo Area */}
-      <div className="p-6 flex items-center">
+      <div className="p-6 flex items-center gap-2.5">
         <img
-          src={isDark ? "/images/logoDarkMode.png" : "/images/logoLightMode.png"}
-          alt="NA AVN logo"
-          className="h-10 object-contain"
+          src={naavnCrest}
+          alt="Nigerian Army Aviation Command crest"
+          className="h-11 w-11 shrink-0 object-contain"
         />
+        <div className="leading-none">
+          <div
+            className={`text-[22px] font-extrabold tracking-tight ${isDark ? "text-[#75C7EF]" : "text-[#199DDE]"}`}
+          >
+            NA AVN
+          </div>
+          <div
+            className={`mt-1 text-[8.5px] font-medium uppercase tracking-[0.3em] ${isDark ? "text-gray-300" : "text-gray-700"}`}
+          >
+            Command System
+          </div>
+        </div>
       </div>
 
       {/* Main Navigation */}
