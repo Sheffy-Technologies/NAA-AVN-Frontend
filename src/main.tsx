@@ -61,6 +61,19 @@ const registerDeviceIfNeeded = async () => {
 
 registerDeviceIfNeeded();
 
+// After a redeploy, a tab opened earlier asks for code chunks that no longer
+// exist (Firebase answers with index.html), so lazy pages and on-demand code
+// such as the PDF exporter fail to load. Reload once to pick up the new build;
+// the timestamp stops a reload loop if the chunk is genuinely broken.
+const RELOAD_KEY = "naavn_chunk_reload_at";
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0);
+  if (Date.now() - last < 60_000) return;
+  event.preventDefault();
+  window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+});
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ThemeProvider>

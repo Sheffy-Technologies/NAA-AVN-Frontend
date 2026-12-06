@@ -10,6 +10,7 @@ import {
   useGetVehiclesQuery,
   useUpdateAssetMutation,
   useDeleteAssetMutation,
+  useDeleteFacilityMutation,
   useCreateVehicleMutation,
   useCreateFacilityMutation,
   type Asset,
@@ -55,6 +56,7 @@ const vehicleOperationStatus = (status?: string | null) =>
   status === "under_repair" ? "under_maintenance" : status === "unserviceable" || status === "written_off" ? "grounded" : "operational";
 
 const vehicleDetailsUrl = (id: number) => `/dashboard/assets/vehicles/${id}`;
+const facilityDetailsUrl = (id: number) => `/dashboard/assets/facilities/${id}`;
 
 const FACILITY_IMPORT_FIELDS: ImportCsvField[] = [
   { key: "name", label: "Name", required: true, example: "Main Hangar" },
@@ -67,7 +69,7 @@ const TABS = [
   { id: "aircraft", label: "Aircrafts", icon: "mdi:airplane" },
   { id: "vehicle", label: "Vehicles", icon: "mdi:car" },
   // { id: "airbase", label: "Airbases", icon: "mdi:airport" },
-  { id: "facility", label: "Facilities", icon: "mdi:office-building" },
+  { id: "facility", label: "Points of Interest (POI)", singular: "POI", icon: "mdi:office-building" },
   { id: "generator", label: "Generators", icon: "mdi:engine-outline", permission: "generators.viewAny" },
   { id: "accommodation", label: "Accommodation", icon: "mdi:home-city-outline", permission: "accommodation-categories.viewAny" },
   // { id: "equipment", label: "Equipments", icon: "mdi:tools" },
@@ -109,6 +111,7 @@ export const AssetsPage = () => {
   const { data: units } = useGetUnitsQuery();
   const [updateAsset] = useUpdateAssetMutation();
   const [deleteAsset] = useDeleteAssetMutation();
+  const [deleteFacility] = useDeleteFacilityMutation();
   const [createVehicle] = useCreateVehicleMutation();
   const [createFacility] = useCreateFacilityMutation();
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -170,8 +173,12 @@ export const AssetsPage = () => {
   const handleDeleteAsset = async (id: number, name: string) => {
     if (!window.confirm(`Delete ${name}? This action cannot be undone.`)) return;
     try {
-      await deleteAsset(id).unwrap();
-      dispatch(showToast({ message: "Asset deleted successfully", type: "success" }));
+      if (activeTab === "facility") {
+        await deleteFacility(id).unwrap();
+      } else {
+        await deleteAsset(id).unwrap();
+      }
+      dispatch(showToast({ message: activeTab === "facility" ? "Point of interest deleted successfully" : "Asset deleted successfully", type: "success" }));
       setOpenActionId(null);
     } catch {
       dispatch(showToast({ message: "Failed to delete asset", type: "error" }));
@@ -179,7 +186,7 @@ export const AssetsPage = () => {
   };
 
   const handleOpenDetail = (id: number) => {
-    navigate(`/dashboard/assets/${id}`, {
+    navigate(activeTab === "facility" ? facilityDetailsUrl(id) : `/dashboard/assets/${id}`, {
       state: { from: "/dashboard/assets", fromLabel: "Assets" },
     });
     setOpenActionId(null);
@@ -354,6 +361,8 @@ export const AssetsPage = () => {
 
   const formatStatus = (status?: string | null) => {
     if (!status) return "-";
+    // Points of interest are buildings / infrastructure: they're "active", not "serviceable".
+    if (activeTab === "facility" && (status === "serviceable" || status === "operational")) return "Active";
 
     return status
       .split("_")
@@ -408,8 +417,8 @@ export const AssetsPage = () => {
       Name: asset.name,
       Type: asset.model,
       Unit: getUnitName(asset.unit_id),
-      "Serviceability Status": formatStatus(asset.serviceability_status),
-      "Operation Status": formatStatus(asset.operation_status),
+      [activeTab === "facility" ? "Status" : "Serviceability Status"]: formatStatus(asset.serviceability_status),
+      ...(activeTab === "facility" ? {} : { "Operation Status": formatStatus(asset.operation_status) }),
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -609,7 +618,7 @@ export const AssetsPage = () => {
             >
               <Icon icon="mdi:plus" className="w-4 h-4" />
               <span>
-                Add {TABS.find((t) => t.id === activeTab)?.label.slice(0, -1)}
+                Add {(() => { const t = TABS.find((x) => x.id === activeTab); return t?.singular ?? t?.label.slice(0, -1); })()}
               </span>
             </Link>
           </div>
@@ -623,19 +632,23 @@ export const AssetsPage = () => {
             </div>
             <div className="flex items-center space-x-2 whitespace-nowrap">
               <div className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-gray-400">Serviceable:</span>
+              <span className="text-gray-400">{activeTab === "facility" ? "Active:" : "Serviceable:"}</span>
               <span className="text-white font-bold">{serviceable}</span>
             </div>
-            <div className="flex items-center space-x-2 whitespace-nowrap">
-              <div className="w-2 h-2 rounded-full bg-amber-500" />
-              <span className="text-gray-400">Under Maintenance:</span>
-              <span className="text-white font-bold">{maintenance}</span>
-            </div>
-            <div className="flex items-center space-x-2 whitespace-nowrap">
-              <div className="w-2 h-2 rounded-full bg-red-500" />
-              <span className="text-gray-400">Grounded:</span>
-              <span className="text-white font-bold">{grounded}</span>
-            </div>
+            {activeTab !== "facility" && (
+              <>
+                <div className="flex items-center space-x-2 whitespace-nowrap">
+                  <div className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span className="text-gray-400">Under Maintenance:</span>
+                  <span className="text-white font-bold">{maintenance}</span>
+                </div>
+                <div className="flex items-center space-x-2 whitespace-nowrap">
+                  <div className="w-2 h-2 rounded-full bg-red-500" />
+                  <span className="text-gray-400">Grounded:</span>
+                  <span className="text-white font-bold">{grounded}</span>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -643,7 +656,7 @@ export const AssetsPage = () => {
         {viewMode === "map" && activeTab === "facility" && (
           <FacilitiesMapView
             facilities={facilities ?? []}
-            onSelectFacility={(id) => navigate(`/dashboard/assets/${id}`)}
+            onSelectFacility={(id) => handleOpenDetail(id)}
           />
         )}
 
@@ -1002,7 +1015,7 @@ export const AssetsPage = () => {
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-500 block mb-1">Serviceability</span>
+                        <span className="text-gray-500 block mb-1">{asset.type === "facility" ? "Status" : "Serviceability"}</span>
                         <span className="text-white font-medium">
                           {formatStatus(asset.serviceability_status)}
                         </span>
@@ -1062,6 +1075,7 @@ export const AssetsPage = () => {
               <Icon icon="mdi:eye-outline" className="w-4 h-4 text-gray-300" />
               <span>View</span>
             </button>
+            {activeTab !== "facility" && (<>
             <button
               onClick={() => {
                 navigate(`/dashboard/assets/${openActionAsset.id}/edit`);
@@ -1132,6 +1146,7 @@ export const AssetsPage = () => {
               <Icon icon="mdi:clock-outline" className="w-4 h-4 text-gray-300" />
               <span>Log Flight Hrs</span>
             </button>
+            </>)}
             <button
               className="w-full flex items-center gap-2 px-3 py-2 hover:bg-red-900/40 text-left text-red-400"
               onClick={() => handleDeleteAsset(openActionAsset.id, openActionAsset.name)}
@@ -1148,7 +1163,7 @@ export const AssetsPage = () => {
         title={
           activeTab === "vehicle"
             ? "Import Vehicles from CSV"
-            : "Import Facilities from CSV"
+            : "Import Points of Interest from CSV"
         }
         fields={
           activeTab === "vehicle" ? VEHICLE_IMPORT_FIELDS : FACILITY_IMPORT_FIELDS

@@ -7,6 +7,7 @@ import { dashboardApi } from "@/features/dashboard/api";
 import { personnelApi } from "@/features/personnel/api";
 import { passApi } from "@/features/personnel/passApi";
 import { courseApi } from "@/features/personnel/courseApi";
+import { simulatorApi } from "@/features/personnel/simulatorApi";
 import { attendanceApi } from "@/features/personnel/attendanceApi";
 import { inventoryApi } from "@/features/inventory/api";
 import { financeApi } from "@/features/finance/api";
@@ -64,6 +65,7 @@ export const store = configureStore({
     [personnelApi.reducerPath]: personnelApi.reducer,
     [passApi.reducerPath]: passApi.reducer,
     [courseApi.reducerPath]: courseApi.reducer,
+    [simulatorApi.reducerPath]: simulatorApi.reducer,
     [attendanceApi.reducerPath]: attendanceApi.reducer,
     [inventoryApi.reducerPath]: inventoryApi.reducer,
     [financeApi.reducerPath]: financeApi.reducer,
@@ -93,6 +95,7 @@ export const store = configureStore({
       personnelApi.middleware,
       passApi.middleware,
       courseApi.middleware,
+      simulatorApi.middleware,
       attendanceApi.middleware,
       inventoryApi.middleware,
       financeApi.middleware,

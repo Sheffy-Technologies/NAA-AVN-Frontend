@@ -196,6 +196,11 @@ const EditVehiclePage = lazy(() =>
     default: module.EditVehiclePage,
   })),
 );
+const FacilityDetailsPage = lazy(() =>
+  import("@/features/assets/pages/FacilityDetailsPage").then((module) => ({
+    default: module.FacilityDetailsPage,
+  })),
+);
 const AddFacilityPage = lazy(() =>
   import("@/features/assets/pages/AddFacilityPage").then((module) => ({
     default: module.AddFacilityPage,
@@ -291,6 +296,11 @@ const PassPage = lazy(() =>
 const AttendancePage = lazy(() =>
   import("@/features/personnel/pages/AttendancePage").then((module) => ({
     default: module.AttendancePage,
+  })),
+);
+const SimulatorPage = lazy(() =>
+  import("@/features/personnel/pages/SimulatorPage").then((module) => ({
+    default: module.SimulatorPage,
   })),
 );
 const CoursePage = lazy(() =>
@@ -586,6 +596,14 @@ export const router = createBrowserRouter([
         ), ASSETS_ROUTE_PERMISSIONS),
       },
       {
+        path: "assets/facilities/:id",
+        element: guardWithPermissions((
+          <Suspense fallback={loadingElement}>
+            <FacilityDetailsPage />
+          </Suspense>
+        ), ASSETS_ROUTE_PERMISSIONS),
+      },
+      {
         path: "after-action-reports/:id",
         element: guardWithPermissions((
           <Suspense fallback={loadingElement}>
@@ -664,6 +682,14 @@ export const router = createBrowserRouter([
             <AttendancePage />
           </Suspense>
         ), PERSONNEL_ROUTE_PERMISSIONS),
+      },
+      {
+        path: "personnel/simulator",
+        element: guardWithPermissions((
+          <Suspense fallback={loadingElement}>
+            <SimulatorPage />
+          </Suspense>
+        ), [...PERSONNEL_ROUTE_PERMISSIONS, "simulator-sessions.viewAny"]),
       },
       {
         path: "personnel/courses",

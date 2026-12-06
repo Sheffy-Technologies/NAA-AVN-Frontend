@@ -22,6 +22,12 @@ const TABS = [
     end: false,
   },
   {
+    label: "Simulator",
+    path: "/dashboard/personnel/simulator",
+    icon: "mdi:airplane-cog",
+    end: false,
+  },
+  {
     label: "Attendance",
     path: "/dashboard/personnel/attendance",
     icon: "mdi:clipboard-check-outline",

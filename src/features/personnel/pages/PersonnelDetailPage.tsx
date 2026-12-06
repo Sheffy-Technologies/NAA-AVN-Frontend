@@ -25,6 +25,10 @@ import { LinkedAccountCard } from "../components/LinkedAccountCard";
 import { FlightHoursModal } from "../components/FlightHoursModal";
 import { FlightStatusBadge } from "../components/FlightStatusBadge";
 import { NumberedPagination } from "@/shared/ui/pagination/NumberedPagination";
+import { useDeleteSimulatorSessionMutation, useGetSimulatorSessionsQuery, type SimulatorSession } from "@/features/personnel/simulatorApi";
+import { SimulatorSessionModal } from "../components/SimulatorSessionModal";
+import { SimulatorLogTable, SimulatorSummaryCards } from "../components/SimulatorLogTable";
+import { exportSimulatorCsv } from "../simulatorFormat";
 
 type PersonnelStatus = "Active" | "Grounded" | "Medical";
 
@@ -61,6 +65,8 @@ type PersonnelDetail = {
   aircraftRatedOn: string;
   totalFlightTimeHours: number;
   totalOperationalHours: number;
+  /** Simulator hours: a separate total, not part of totalFlightTimeHours. */
+  simulatorHours: number;
   totalTrainingHours: number;
   aircraftHours: {
     name: string;
@@ -199,11 +205,15 @@ export const PersonnelDetailPage = () => {
   const [deletePersonnel, { isLoading: isDeleting }] = useDeletePersonnelMutation();
   const [updatePersonnel, { isLoading: isUpdatingStatus }] = useUpdatePersonnelMutation();
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"bio" | "activity" | "pass" | "course" | "attendance">("bio");
+  const [activeTab, setActiveTab] = useState<"bio" | "activity" | "pass" | "course" | "simulator" | "attendance">("bio");
   const [activityView, setActivityView] = useState<"grid" | "table">("grid");
   const [activityPage, setActivityPage] = useState(1);
   const [activityScope, setActivityScope] = useState<"all" | "by_user" | "on_record">("all");
-  const canViewActivity = useAppSelector((state) => state.auth.user?.permissions ?? []).includes("activity-logs.viewAny");
+  const userPermissions = useAppSelector((state) => state.auth.user?.permissions ?? []);
+  const canViewActivity = userPermissions.includes("activity-logs.viewAny");
+  const canViewSimulator = userPermissions.includes("simulator-sessions.viewAny");
+  const [simulatorModal, setSimulatorModal] = useState<{ open: boolean; session: SimulatorSession | null }>({ open: false, session: null });
+  const [deleteSimulatorSession] = useDeleteSimulatorSessionMutation();
   const [showInitiatePassModal, setShowInitiatePassModal] = useState(false);
   const [showRegisterCourseModal, setShowRegisterCourseModal] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
@@ -223,6 +233,11 @@ export const PersonnelDetailPage = () => {
     { skip: !id || activeTab !== "activity" || !canViewActivity },
   );
   const activityLog = useMemo(() => (activityResponse?.data ?? []).map(toActivityLogEntry), [activityResponse]);
+
+  const { data: simulatorLog, isFetching: isSimulatorLoading } = useGetSimulatorSessionsQuery(
+    { personnel_id: id ? Number(id) : undefined, per_page: 500 },
+    { skip: !id || activeTab !== "simulator" || !canViewSimulator },
+  );
 
   const { data: attendanceLogs = [], isLoading: isAttendanceLoading } = useGetAttendanceQuery(
     { personnel_id: id ? Number(id) : undefined },
@@ -329,7 +344,7 @@ export const PersonnelDetailPage = () => {
 
     const mappedRatings = Array.isArray(apiPerson.ratings)
       ? apiPerson.ratings
-          .filter((rating) => typeof rating.name === "string" && rating.name.trim().length > 0)
+          .filter((rating) => typeof rating?.name === "string" && rating.name.trim().length > 0)
           .map((rating) => ({
             name: rating.name,
             expiryDate: rating.pivot?.is_lifetime
@@ -472,7 +487,7 @@ export const PersonnelDetailPage = () => {
       firstName: apiPerson.firstname,
       lastName: apiPerson.lastname,
       middleName: apiPerson.othernames || undefined,
-      rank: apiPerson.rank.name,
+      rank: apiPerson.rank?.name || "N/A",
       bloodGroup: apiPerson.blood_group,
       callSign: apiPerson.call_sign,
       ratings: mappedRatings.length > 0 ? mappedRatings : fallbackRatings,
@@ -481,15 +496,15 @@ export const PersonnelDetailPage = () => {
         ? formatDate(apiPerson.latest_deployment.start_date)
         : "N/A",
       currentDeploymentUnit:
-        apiPerson.latest_deployment?.to_unit?.name || apiPerson.unit.name,
+        apiPerson.latest_deployment?.to_unit?.name || apiPerson.unit?.name || "N/A",
       lastDeploymentDate: lastDeployment
         ? formatDate(lastDeployment.end_date || lastDeployment.start_date)
         : "N/A",
       lastDeploymentUnit: lastDeployment?.to_unit?.name || "N/A",
-      branch: apiPerson.branch.name,
+      branch: apiPerson.branch?.name || "N/A",
       corpsName: apiPerson.corp?.name || "N/A",
       corpsDescription: apiPerson.corp?.description || "No corps details available",
-      specialty: apiPerson.specialty.name,
+      specialty: apiPerson.specialty?.name || "N/A",
       status: mapStatus(apiPerson.status),
       email: apiPerson.email,
       phone: apiPerson.phone_number,
@@ -498,6 +513,7 @@ export const PersonnelDetailPage = () => {
       aircraftRatedOn: apiPerson.rating_type || "N/A",
       totalFlightTimeHours,
       totalOperationalHours,
+      simulatorHours: Number(Number(apiPerson.total_simulator_hours ?? 0).toFixed(1)),
       totalTrainingHours,
       aircraftHours: parsedPlatforms,
       isPilot,
@@ -824,6 +840,7 @@ export const PersonnelDetailPage = () => {
               ...(canViewActivity ? [{ id: "activity", label: "Activity Log", icon: "mdi:clock-outline" }] : []),
               { id: "pass", label: "Pass Records", icon: "mdi:calendar-check-outline" },
               { id: "course", label: "Courses & Training", icon: "mdi:school-outline" },
+              ...(canViewSimulator ? [{ id: "simulator", label: "Simulator Log", icon: "mdi:airplane-cog" }] : []),
               { id: "attendance", label: "Duty Attendance", icon: "mdi:clipboard-check-outline" },
             ]}
             activeTab={activeTab}
@@ -1330,6 +1347,25 @@ export const PersonnelDetailPage = () => {
                         </div>
                       </div>
 
+                      {/* Simulator: its own total, not included in the flight hours above */}
+                      <div className={cn("rounded-xl p-3 border flex items-center justify-between gap-2", isDark ? "bg-violet-500/5 border-violet-500/25" : "bg-violet-50/70 border-violet-200")}>
+                        <div>
+                          <span className={cn("text-[10px] uppercase font-semibold tracking-wider flex items-center gap-1", isDark ? "text-gray-400" : "text-slate-500")}>
+                            <Icon icon="mdi:airplane-cog" className="w-3.5 h-3.5" /> Simulator
+                          </span>
+                          <span className={cn("text-[10px]", isDark ? "text-gray-500" : "text-slate-400")}>Separate from flight hours</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => canViewSimulator && setActiveTab("simulator")}
+                          disabled={!canViewSimulator}
+                          title={canViewSimulator ? "Open the simulator log" : undefined}
+                          className={cn("text-base font-bold", isDark ? "text-violet-300" : "text-violet-700", canViewSimulator && "hover:underline")}
+                        >
+                          {person.simulatorHours} <span className="text-xs font-normal text-inherit/70">h</span>
+                        </button>
+                      </div>
+
                       {/* Platform Breakdown */}
                       {person.aircraftHours.length > 0 && (
                         <div className="pt-2 border-t border-inherit space-y-2">
@@ -1656,6 +1692,60 @@ export const PersonnelDetailPage = () => {
                 onPageChange={setActivityPage}
               />
             )}
+          </div>
+        )}
+
+        {/* ── Simulator Tab ────────────────────────────────── */}
+        {activeTab === "simulator" && canViewSimulator && (
+          <div className="space-y-0">
+            <div className={cn("flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b", isDark ? "border-[#0A4D66]/40" : "border-slate-200")}>
+              <div>
+                <h3 className={cn("text-sm font-semibold uppercase tracking-wide", isDark ? "text-white" : "text-slate-900")}>Simulator Log</h3>
+                <p className={cn("text-xs mt-0.5", isDark ? "text-gray-400" : "text-slate-500")}>Simulator hours are a separate total and don't count as flight hours.</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!simulatorLog?.data.length}
+                  onClick={() => exportSimulatorCsv(simulatorLog?.data ?? [], `simulator-log-${apiPerson?.service_number ?? id}.csv`)}
+                  className={cn("inline-flex items-center gap-1.5 px-3 py-1.5 rounded border text-xs disabled:opacity-50", isDark ? "border-[#0A4D66]/60 text-gray-200 hover:bg-white/5" : "border-slate-300 text-slate-700 hover:bg-slate-50")}
+                >
+                  <Icon icon="mdi:file-delimited-outline" className="w-4 h-4" /> Export CSV
+                </button>
+                {userPermissions.includes("simulator-sessions.create") && (
+                  <button
+                    type="button"
+                    onClick={() => setSimulatorModal({ open: true, session: null })}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0369A1] text-xs text-white font-medium hover:bg-[#0369A1]/90"
+                  >
+                    <Icon icon="mdi:plus" className="w-4 h-4" /> Log Session
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className={cn("px-4 sm:px-6 py-3 border-b", isDark ? "border-[#0A4D66]/40" : "border-slate-200")}>
+              <SimulatorSummaryCards summary={simulatorLog?.summary} isDark={isDark} />
+            </div>
+            <SimulatorLogTable
+              rows={simulatorLog?.data ?? []}
+              loading={isSimulatorLoading && !simulatorLog}
+              hidePersonnel
+              isDark={isDark}
+              onEdit={userPermissions.includes("simulator-sessions.update") ? (s) => setSimulatorModal({ open: true, session: s }) : undefined}
+              onDelete={
+                userPermissions.includes("simulator-sessions.delete")
+                  ? async (s) => {
+                      if (!window.confirm("Delete this simulator entry?")) return;
+                      try {
+                        await deleteSimulatorSession(s.id).unwrap();
+                        dispatch(showToast({ message: "Simulator entry deleted", type: "success" }));
+                      } catch {
+                        dispatch(showToast({ message: "Failed to delete the entry", type: "error" }));
+                      }
+                    }
+                  : undefined
+              }
+            />
           </div>
         )}
 
@@ -2165,6 +2255,14 @@ export const PersonnelDetailPage = () => {
       />
 
       <EditCourseModal course={editingCourse} onClose={() => setEditingCourse(null)} />
+
+      <SimulatorSessionModal
+        open={simulatorModal.open}
+        session={simulatorModal.session}
+        personnelId={id ? Number(id) : undefined}
+        personnelName={apiPerson ? [apiPerson.rank?.name, apiPerson.firstname, apiPerson.lastname].filter(Boolean).join(" ") : undefined}
+        onClose={() => setSimulatorModal({ open: false, session: null })}
+      />
     </div>
   );
 };

@@ -823,6 +823,17 @@ export const assetsApi = createApi({
         { type: "Assets", id: "LIST" },
       ],
     }),
+    getFacilityById: builder.query<Facility, number>({
+      query: (id) => ({ url: `/facilities/${id}`, method: "GET" }),
+      providesTags: (_result, _error, id) => [{ type: "Assets", id: `facility-${id}` }],
+    }),
+    deleteFacility: builder.mutation<void, number>({
+      query: (id) => ({ url: `/facilities/${id}`, method: "DELETE" }),
+      invalidatesTags: (_result, _error, id) => [
+        { type: "Assets", id: `facility-${id}` },
+        { type: "Assets", id: "LIST" },
+      ],
+    }),
     getFacilities: builder.query<Facility[], void>({
       query: () => ({
         url: "/facilities",
@@ -1073,6 +1084,8 @@ export const {
   useGetVehicleByIdQuery,
   useDeleteVehicleMutation,
   useGetFacilitiesQuery,
+  useGetFacilityByIdQuery,
+  useDeleteFacilityMutation,
   useGetAssetByIdQuery,
   useCreateAssetMutation,
   useCreateVehicleMutation,

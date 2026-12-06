@@ -88,7 +88,7 @@ export const VehicleDetailsPage = () => {
       <section className="bg-[#001219] border border-[#0A4D66]/40 rounded-xl p-4 sm:p-6 grid gap-6 md:grid-cols-[260px_1fr]">
         <div className="h-48 md:h-full min-h-48 rounded-lg border border-[#0A4D66]/25 bg-[#001825] overflow-hidden flex items-center justify-center">
           {photo ? (
-            <img src={photo} alt={vehicle.name} className="w-full h-full object-cover" />
+            <img src={photo} alt={vehicle.name} className="w-full h-full object-contain" />
           ) : (
             <Icon icon="mdi:car" className="w-16 h-16 text-[#7FD5FF]" />
           )}

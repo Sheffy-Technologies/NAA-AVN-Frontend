@@ -28,7 +28,7 @@ import { FuelDayModal } from "../components/FuelDayModal";
 import { GeneratorFormModal } from "../components/GeneratorFormModal";
 import { MaintenanceLogModal } from "../components/MaintenanceLogModal";
 import { UsageLogModal } from "../components/UsageLogModal";
-import { GENERATOR_STATUS_LABEL, GENERATOR_STATUS_TONE, MAINTENANCE_TYPE_LABEL, apiError, fmtDate, hoursMinutes, num, serviceCountdown } from "../generatorHelpers";
+import { GENERATOR_STATUS_LABEL, GENERATOR_STATUS_TONE, MAINTENANCE_TYPE_LABEL, apiError, exportErrorMessage, fmtDate, hoursMinutes, num, serviceCountdown } from "../generatorHelpers";
 
 /** Litres, or a dash when the figure wasn't recorded. */
 const litres = (value: number | null | undefined) => (value === null || value === undefined ? "–" : num(value));
@@ -44,6 +44,7 @@ export const GeneratorDetailsPage = () => {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [editing, setEditing] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [logModal, setLogModal] = useState<{ open: boolean; log: GeneratorUsageLog | null }>({ open: false, log: null });
   const [fuelDay, setFuelDay] = useState<GeneratorFuelDay | null>(null);
   const [maintModal, setMaintModal] = useState<{ open: boolean; log: GeneratorMaintenanceLog | null }>({ open: false, log: null });
@@ -132,7 +133,22 @@ export const GeneratorDetailsPage = () => {
     ]),
   ];
 
-  const exportPdf = () =>
+  // The export is async (it loads jsPDF and the logos), so a failure used to
+  // vanish as an unhandled rejection and the button looked dead.
+  const exportPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await buildPdf();
+    } catch (err) {
+      console.error("Generator log PDF failed", err);
+      dispatch(showToast({ type: "error", message: exportErrorMessage(err) }));
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const buildPdf = () =>
     downloadSummaryPdf({
       formTitle: "GENERATOR LOG",
       title: `${generator.name}${generator.serial_number ? ` (S/N ${generator.serial_number})` : ""}`,
@@ -343,8 +359,8 @@ export const GeneratorDetailsPage = () => {
               >
                 CSV
               </SecondaryButton>
-              <SecondaryButton icon="mdi:file-pdf-box" disabled={!logs.length} onClick={exportPdf}>
-                PDF
+              <SecondaryButton icon={pdfBusy ? "mdi:loading" : "mdi:file-pdf-box"} disabled={!logs.length || pdfBusy} onClick={exportPdf}>
+                {pdfBusy ? "Preparing…" : "PDF"}
               </SecondaryButton>
             </div>
           }

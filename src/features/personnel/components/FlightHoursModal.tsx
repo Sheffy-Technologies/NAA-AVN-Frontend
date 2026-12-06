@@ -128,6 +128,20 @@ export const FlightHoursModal = ({
             </div>
           </div>
 
+          {/* Simulator time is its own total, never part of the flight hours above. */}
+          {data.simulator && (
+            <div className={cn("rounded-lg border p-3 flex flex-wrap items-center justify-between gap-2", card)}>
+              <div>
+                <div className={cn("text-[10px] uppercase tracking-wide", muted)}>Simulator hours (separate total)</div>
+                <div className={muted}>
+                  {data.simulator.sessions} session{data.simulator.sessions === 1 ? "" : "s"}
+                  {data.simulator.last_session_date ? ` · last ${fmtDate(data.simulator.last_session_date)}` : ""} · not included in total flight hours
+                </div>
+              </div>
+              <div className="text-lg font-bold">{hrs(data.simulator.hours)}</div>
+            </div>
+          )}
+
           {data.by_aircraft.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {data.by_aircraft.map((a) => (

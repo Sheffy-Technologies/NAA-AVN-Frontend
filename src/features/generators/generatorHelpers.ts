@@ -45,6 +45,18 @@ export const apiError = (error: unknown, fallback = "Something went wrong.") => 
   return (data?.errors && Object.values(data.errors)[0]?.[0]) || data?.message || fallback;
 };
 
+/**
+ * Message for a PDF export that failed. A chunk that won't load means the app
+ * was redeployed after this page was opened (main.tsx reloads once for that).
+ */
+export const exportErrorMessage = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically|Loading chunk/i.test(message)) {
+    return "The app has been updated since this page was opened. Reload the page and try the PDF again.";
+  }
+  return `The PDF couldn't be created${message ? `: ${message}` : "."}`;
+};
+
 export const MAINTENANCE_TYPE_LABEL: Record<string, string> = {
   routine_service: "Routine service",
   oil_change: "Oil change",

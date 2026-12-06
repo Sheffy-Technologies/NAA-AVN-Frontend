@@ -10,6 +10,7 @@ import {
   type MyPersonnelField,
   type MyPersonnelResponse,
 } from "../api";
+import { MySimulatorLogSection } from "../components/MySimulatorLogSection";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
@@ -52,7 +53,10 @@ export const MyPersonnelPage = () => {
             "Your user account is not linked to a personnel record yet. Ask an administrator to link it."}
         </div>
       ) : (
-        <MyPersonnelForm key={data.personnel.id} data={data} />
+        <>
+          <MyPersonnelForm key={data.personnel.id} data={data} />
+          <MySimulatorLogSection personnelName={`${data.personnel.firstname ?? ""} ${data.personnel.lastname ?? ""}`.trim()} />
+        </>
       )}
     </div>
   );

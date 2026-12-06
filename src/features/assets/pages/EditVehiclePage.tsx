@@ -316,7 +316,7 @@ export const EditVehiclePage = () => {
                 <img
                   src={photoPreviewUrl}
                   alt="Vehicle preview"
-                  className="h-24 w-full object-cover rounded"
+                  className="h-48 w-full object-contain rounded"
                 />
               </div>
             ) : null}

@@ -5,7 +5,9 @@ import { downloadSummaryPdf } from "@/features/safety/sqExport";
 import { SecondaryButton, SqPanel, SqTable, StatTile } from "@/features/safety/components/sqUi";
 import { useFieldClass } from "@/features/safety/components/sqHelpers";
 import { useGetGeneratorUsageReportQuery, type Generator, type GeneratorUsageReport, type GeneratorUsageReportRow } from "../api";
-import { apiError, fmtDate, hoursMinutes, num } from "../generatorHelpers";
+import { useAppDispatch } from "@/app/store";
+import { showToast } from "@/shared/store/toastSlice";
+import { apiError, exportErrorMessage, fmtDate, hoursMinutes, num } from "../generatorHelpers";
 
 type DayRow = GeneratorUsageReport["days"][number];
 
@@ -31,6 +33,8 @@ const csvNum = (v: number | null | undefined) => (v === null || v === undefined 
  */
 export const CombinedUsageReport = ({ generators }: { generators: Generator[] }) => {
   const fieldClass = useFieldClass();
+  const dispatch = useAppDispatch();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [[from, to], setRange] = useState<[string, string]>(() => PRESETS[1].range());
   const [preset, setPreset] = useState("month");
   const [picked, setPicked] = useState<number[]>([]);
@@ -97,8 +101,20 @@ export const CombinedUsageReport = ({ generators }: { generators: Generator[] })
     ]);
   };
 
-  const exportPdf = () => {
-    if (!data || !t) return;
+  const exportPdf = async () => {
+    if (!data || !t || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await buildPdf(data, t);
+    } catch (err) {
+      console.error("Combined usage PDF failed", err);
+      dispatch(showToast({ type: "error", message: exportErrorMessage(err) }));
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const buildPdf = (data: GeneratorUsageReport, t: GeneratorUsageReport["totals"]) =>
     downloadSummaryPdf({
       formTitle: "GENERATOR USAGE REPORT",
       title: `Combined generator usage ${periodText}`,
@@ -131,7 +147,6 @@ export const CombinedUsageReport = ({ generators }: { generators: Generator[] })
         },
       ],
     });
-  };
 
   return (
     <SqPanel
@@ -142,8 +157,8 @@ export const CombinedUsageReport = ({ generators }: { generators: Generator[] })
           <SecondaryButton icon="mdi:file-delimited-outline" onClick={exportCsv} disabled={!data}>
             CSV
           </SecondaryButton>
-          <SecondaryButton icon="mdi:file-pdf-box" onClick={exportPdf} disabled={!data}>
-            PDF
+          <SecondaryButton icon={pdfBusy ? "mdi:loading" : "mdi:file-pdf-box"} onClick={exportPdf} disabled={!data || pdfBusy}>
+            {pdfBusy ? "Preparing…" : "PDF"}
           </SecondaryButton>
         </div>
       }

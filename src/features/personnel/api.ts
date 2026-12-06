@@ -148,6 +148,8 @@ export type Personnel = {
   // co-pilot, plus flight_experiences) — see Personnel::getTotalFlightHoursAttribute.
   total_flight_hours: number;
   total_flight_hours_label: string;
+  /** Simulator training hours (simulator_sessions). Separate from total_flight_hours, never added to it. Only on GET /personnel/{id}. */
+  total_simulator_hours?: number;
   created_at: string;
   updated_at: string;
   rank: PersonnelRank;
@@ -271,6 +273,8 @@ export type PersonnelFlightHours = {
   total_hours: number;
   flight_hours: number;
   experience_hours: number;
+  /** Simulator time, kept apart from total_hours. */
+  simulator?: { hours: number; sessions: number; last_session_date: string | null };
   flights: PersonnelFlightRow[];
   experience: PersonnelExperienceRow[];
   by_aircraft: { asset_id: number | null; asset_name: string | null; tail_number: string | null; flights: number; hours: number }[];
