@@ -57,6 +57,12 @@ const NAV_ITEMS: NavItem[] = [
     requiredPermissions: ["dashboard.inventories.view", "inventories.viewAny"],
   },
   {
+    name: "POL (Fuel & Lubricants)",
+    path: "/dashboard/pol",
+    icon: "mdi:gas-station",
+    requiredPermissions: ["pol-transactions.viewAny"],
+  },
+  {
     name: "Maintenance Hub",
     path: "/dashboard/maintenance",
     icon: "mdi:wrench-outline",

@@ -43,6 +43,11 @@ const StrategicDashboardPage = lazy(() =>
     default: module.StrategicDashboardPage,
   })),
 );
+const PolPage = lazy(() =>
+  import("@/features/pol/pages/PolPage").then((module) => ({
+    default: module.PolPage,
+  })),
+);
 const VisitorManagementPage = lazy(() =>
   import("@/features/vms/pages/VisitorManagementPage").then((module) => ({
     default: module.VisitorManagementPage,
@@ -335,6 +340,11 @@ const WorkOrderDetailsPage = lazy(() =>
     default: module.WorkOrderDetailsPage,
   })),
 );
+const EditWorkOrderPage = lazy(() =>
+  import("@/features/maintenance/pages/EditWorkOrderPage").then((module) => ({
+    default: module.EditWorkOrderPage,
+  })),
+);
 const MyPersonnelPage = lazy(() =>
   import("@/features/personnel/pages/MyPersonnelPage").then((module) => ({
     default: module.MyPersonnelPage,
@@ -418,6 +428,8 @@ const FINANCE_ROUTE_PERMISSIONS = ["dashboard.finance.view", "expenses.viewAny",
 const STRATEGIC_ROUTE_PERMISSIONS = ["dashboard.strategic.view"];
 // Visitor Management (external NAAC VMS); keep in step with the Sidebar entry.
 const VMS_ROUTE_PERMISSIONS = ["vms.view"];
+// POL (petroleum, oil and lubricants) accounts; keep in step with the Sidebar entry.
+const POL_ROUTE_PERMISSIONS = ["pol-transactions.viewAny"];
 const SECURITY_ROUTE_PERMISSIONS = ["roles.viewAny", "permissions.viewAny", "devices.viewAny", "activity-logs.viewAny"];
 const REPORTS_ROUTE_PERMISSIONS = ["reports.resources.view", "reports.query"];
 // Open to any authenticated user regardless of role, same as messages.
@@ -1022,6 +1034,14 @@ export const router = createBrowserRouter([
         ), STRATEGIC_ROUTE_PERMISSIONS),
       },
       {
+        path: "pol",
+        element: guardWithPermissions((
+          <Suspense fallback={loadingElement}>
+            <PolPage />
+          </Suspense>
+        ), POL_ROUTE_PERMISSIONS),
+      },
+      {
         path: "visitors",
         element: guardWithPermissions((
           <Suspense fallback={loadingElement}>
@@ -1076,6 +1096,14 @@ export const router = createBrowserRouter([
             <WorkOrderDetailsPage />
           </Suspense>
         ), MAINTENANCE_ROUTE_PERMISSIONS),
+      },
+      {
+        path: "maintenance/work-orders/:id/edit",
+        element: guardWithPermissions((
+          <Suspense fallback={loadingElement}>
+            <EditWorkOrderPage />
+          </Suspense>
+        ), ["work-orders.update"]),
       },
       {
         path: "maintenance/defects",

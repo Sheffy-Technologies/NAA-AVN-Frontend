@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import {
   useCompleteWorkOrderMutation,
@@ -23,7 +23,7 @@ import {
   toNewInventoryPayload,
   type NewInventoryDraft,
 } from "@/features/inventory/newInventoryItem";
-import { useAppDispatch } from "@/app/store";
+import { useAppDispatch, useAppSelector } from "@/app/store";
 import { showToast } from "@/shared/store/toastSlice";
 import { MultiSelect, type MultiSelectOption } from "@/shared/ui/multi-select/MultiSelect";
 import { SearchableSelect } from "@/shared/ui/select/SearchableSelect";
@@ -61,6 +61,7 @@ const formatDate = (value?: string | null) => {
 
 export const WorkOrderDetailsPage = () => {
   const dispatch = useAppDispatch();
+  const canEditWorkOrder = useAppSelector((s) => (s.auth.user?.permissions ?? []).includes("work-orders.update"));
   const { id } = useParams<{ id: string }>();
   const workOrderId = id ? parseInt(id, 10) : null;
   const [selectedInventoryByTask, setSelectedInventoryByTask] = useState<Record<number, string>>(
@@ -473,6 +474,15 @@ export const WorkOrderDetailsPage = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {canEditWorkOrder && (
+                    <Link
+                      to={`/dashboard/maintenance/work-orders/${workOrder.id}/edit`}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#001825] border border-[#0A4D66]/60 text-gray-200 hover:text-white hover:border-[#7FD5FF] transition-colors"
+                    >
+                      <Icon icon="mdi:pencil-outline" className="w-4 h-4" />
+                      <span>Edit</span>
+                    </Link>
+                  )}
                   {workOrder.status !== "completed" && (
                     <button
                       type="button"
@@ -517,6 +527,57 @@ export const WorkOrderDetailsPage = () => {
                 </div>
               </div>
             </div>
+
+            {/* Description & components (NAAVN-005 workpack) */}
+            {(workOrder.task_defect || workOrder.action_taken || workOrder.location || workOrder.work_date || (workOrder.components?.length ?? 0) > 0) && (
+              <div className="bg-[#001219] border border-[#0A4D66]/40 rounded-xl p-6">
+                <h2 className="text-sm font-bold text-[#7FD5FF] uppercase mb-4">Description &amp; Components</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <p className="text-xs uppercase text-gray-400 mb-1">Location</p>
+                    <p className="text-white font-semibold">{workOrder.location || "-"}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase text-gray-400 mb-1">Date</p>
+                    <p className="text-white font-semibold">{formatDate(workOrder.work_date)}</p>
+                  </div>
+                  <div className="md:col-span-2">
+                    <p className="text-xs uppercase text-gray-400 mb-1">Task / Defect</p>
+                    <p className="text-sm text-gray-200 whitespace-pre-wrap">{workOrder.task_defect || "-"}</p>
+                  </div>
+                  <div className="md:col-span-2">
+                    <p className="text-xs uppercase text-gray-400 mb-1">Action Taken</p>
+                    <p className="text-sm text-gray-200 whitespace-pre-wrap">{workOrder.action_taken || "-"}</p>
+                  </div>
+                </div>
+                {(workOrder.components?.length ?? 0) > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-gray-200">
+                      <thead>
+                        <tr className="text-[11px] uppercase text-gray-400 border-b border-[#0A4D66]/40">
+                          <th className="text-left py-2 pr-3">Component</th>
+                          <th className="text-left py-2 pr-3">P/N OFF</th>
+                          <th className="text-left py-2 pr-3">S/N OFF</th>
+                          <th className="text-left py-2 pr-3">P/N ON</th>
+                          <th className="text-left py-2">S/N ON</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {workOrder.components!.map((row, i) => (
+                          <tr key={row.id ?? i} className="border-b border-[#0A4D66]/20 last:border-0">
+                            <td className="py-2 pr-3 text-white">{row.description || "-"}</td>
+                            <td className="py-2 pr-3">{row.part_number_off || "-"}</td>
+                            <td className="py-2 pr-3">{row.serial_number_off || "-"}</td>
+                            <td className="py-2 pr-3">{row.part_number_on || "-"}</td>
+                            <td className="py-2">{row.serial_number_on || "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Asset Information */}
             {workOrder.asset && (

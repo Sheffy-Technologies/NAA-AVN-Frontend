@@ -29,6 +29,25 @@ const STATUS_COLORS: Record<CourseStatus, string> = {
   cancelled: "text-red-400",
 };
 
+/** "14 days" plus the institutional pass, if a long course recorded one. */
+const CourseLengthCell = ({ course }: { course: Course }) => (
+  <div className="flex flex-col gap-0.5">
+    <span>
+      {course.duration_days ?? "—"} day{course.duration_days === 1 ? "" : "s"}{" "}
+      <span
+        className={cn(
+          "ml-1 rounded-full border px-1.5 py-px text-[10px] uppercase tracking-wide",
+          course.course_length === "long"
+            ? "border-amber-500/40 text-amber-300"
+            : "border-sky-500/40 text-sky-300",
+        )}
+      >
+        {course.course_length}
+      </span>
+    </span>
+  </div>
+);
+
 const formatDate = (d: string | null | undefined) => {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("en-GB", {
@@ -70,7 +89,7 @@ export const CoursePage = () => {
   const [deleteCourse] = useDeleteCourseMutation();
 
   const handleDeleteCourse = async (id: number) => {
-    if (!window.confirm("Delete this course? Its linked pass/leave record will also be removed.")) return;
+    if (!window.confirm("Delete this course? An institutional pass recorded on it will also be removed from the pass records.")) return;
     try {
       await deleteCourse(id).unwrap();
       dispatch(showToast({ message: "Course deleted", type: "success" }));
@@ -182,6 +201,8 @@ export const CoursePage = () => {
                 <th className="px-4 py-3 text-left">Institution</th>
                 <th className="px-4 py-3 text-left">Start Date</th>
                 <th className="px-4 py-3 text-left">End Date</th>
+                <th className="px-4 py-3 text-left">Duration</th>
+                <th className="px-4 py-3 text-left">Institutional Pass</th>
                 <th className="px-4 py-3 text-left">Status</th>
                 <th className="px-4 sm:px-6 py-3 text-right">Actions</th>
               </tr>
@@ -189,7 +210,7 @@ export const CoursePage = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-6 py-8 text-center text-gray-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="h-4 w-4 border-2 border-[#0A4D66]/60 border-t-transparent rounded-full animate-spin" />
                       Loading...
@@ -198,7 +219,7 @@ export const CoursePage = () => {
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan={10} className="px-6 py-8 text-center text-gray-500">
                     No courses found.
                   </td>
                 </tr>
@@ -242,6 +263,16 @@ export const CoursePage = () => {
                     </td>
                     <td className="px-4 py-3 text-white">
                       {formatDate(course.end_date)}
+                    </td>
+                    <td className="px-4 py-3 text-white">
+                      <CourseLengthCell course={course} />
+                    </td>
+                    <td className="px-4 py-3 text-white">
+                      {course.institutional_pass_start_date
+                        ? `${formatDate(course.institutional_pass_start_date)} – ${formatDate(course.institutional_pass_end_date)} (${course.institutional_pass_duration}d)`
+                        : course.course_length === "long"
+                          ? <span className="text-gray-500">None recorded</span>
+                          : <span className="text-gray-500">N/A</span>}
                     </td>
                     <td className="px-4 py-3">
                       <span

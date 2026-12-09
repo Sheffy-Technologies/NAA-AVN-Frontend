@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import Modal from "@/shared/ui/modal/Modal";
-import { Icon } from "@/shared/icons/Icon";
-import { useUpdateCourseMutation, type Course, type CourseStatus } from "../courseApi";
+import {
+  isLongCourse,
+  useDeleteCourseDocumentMutation,
+  useUpdateCourseMutation,
+  useUploadCourseDocumentMutation,
+  type Course,
+  type CourseDocumentKind,
+  type CourseStatus,
+} from "../courseApi";
+import { CourseDetailsFields } from "./CourseDetailsFields";
+import { EMPTY_COURSE_FILES, institutionalPassPayload, useLongCourseMonths, type CourseFiles } from "../courseForm";
 import { useAppDispatch } from "@/app/store";
 import { showToast } from "@/shared/store/toastSlice";
 
@@ -20,6 +29,12 @@ const statusOptions: { value: CourseStatus; label: string }[] = [
 export const EditCourseModal = ({ course, onClose }: Props) => {
   const dispatch = useAppDispatch();
   const [updateCourse, { isLoading }] = useUpdateCourseMutation();
+  const [uploadDocument, { isLoading: isUploading }] = useUploadCourseDocumentMutation();
+  const [deleteDocument] = useDeleteCourseDocumentMutation();
+  const longMonths = useLongCourseMonths();
+  const [files, setFiles] = useState<CourseFiles>(EMPTY_COURSE_FILES);
+  // The list row passed in goes stale after a document is removed here.
+  const [current, setCurrent] = useState<Course | null>(course);
 
   const [form, setForm] = useState({
     title: "",
@@ -27,6 +42,8 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
     location: "",
     start_date: "",
     end_date: "",
+    institutional_pass_start_date: "",
+    institutional_pass_end_date: "",
     status: "scheduled" as CourseStatus,
     remarks: "",
   });
@@ -39,22 +56,25 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
         location: course.location ?? "",
         start_date: course.start_date?.slice(0, 10) ?? "",
         end_date: course.end_date?.slice(0, 10) ?? "",
+        institutional_pass_start_date: course.institutional_pass_start_date?.slice(0, 10) ?? "",
+        institutional_pass_end_date: course.institutional_pass_end_date?.slice(0, 10) ?? "",
         status: course.status,
         remarks: course.remarks ?? "",
       });
     }
+    setFiles(EMPTY_COURSE_FILES);
+    setCurrent(course);
   }, [course]);
 
-  const computedDuration =
-    form.start_date && form.end_date
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(form.end_date).getTime() - new Date(form.start_date).getTime()) /
-              86400000,
-          ) + 1,
-        )
-      : null;
+  const handleRemoveDocument = async (kind: CourseDocumentKind) => {
+    if (!current || !window.confirm("Remove this document?")) return;
+    try {
+      setCurrent(await deleteDocument({ id: current.id, kind }).unwrap());
+      dispatch(showToast({ message: "Document removed", type: "success" }));
+    } catch {
+      dispatch(showToast({ message: "Failed to remove document", type: "error" }));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,16 +89,37 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
           location: form.location || null,
           start_date: form.start_date,
           end_date: form.end_date,
+          ...institutionalPassPayload(form, longMonths),
           status: form.status,
           remarks: form.remarks || null,
         },
       }).unwrap();
-
-      dispatch(showToast({ message: "Course updated successfully", type: "success" }));
-      onClose();
-    } catch {
-      dispatch(showToast({ message: "Failed to update course", type: "error" }));
+    } catch (err) {
+      const message = (err as { data?: { message?: string } })?.data?.message;
+      dispatch(showToast({ message: message || "Failed to update course", type: "error" }));
+      return;
     }
+
+    const isLong = isLongCourse(form.start_date, form.end_date, longMonths);
+    const queued = ([["course", files.course], ["institutional_pass", isLong ? files.institutional_pass : null]] as const)
+      .filter((entry): entry is readonly ["course" | "institutional_pass", File] => entry[1] !== null);
+    const failed: string[] = [];
+    for (const [kind, file] of queued) {
+      try {
+        await uploadDocument({ id: course.id, kind, file }).unwrap();
+      } catch {
+        failed.push(file.name);
+      }
+    }
+
+    dispatch(
+      showToast(
+        failed.length
+          ? { message: `Course updated, but ${failed.join(", ")} could not be uploaded.`, type: "error" }
+          : { message: "Course updated successfully", type: "success" },
+      ),
+    );
+    onClose();
   };
 
   const personnelName = course?.personnel
@@ -86,7 +127,7 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
     : null;
 
   return (
-    <Modal open={!!course} onClose={onClose} title="Edit Course" className="max-w-lg">
+    <Modal open={!!course} onClose={onClose} title="Edit Course" className="max-w-xl">
       <form onSubmit={handleSubmit} className="space-y-4 mt-2">
         {personnelName && (
           <div className="rounded border border-[#0A4D66]/40 bg-[#001825]/60 px-3 py-2 text-sm text-white">
@@ -127,41 +168,14 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">Start Date</label>
-            <input
-              type="date"
-              value={form.start_date}
-              onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
-              required
-              className="w-full rounded border border-[#0A4D66]/40 bg-[#001825] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7FD5FF]/40"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">End Date</label>
-            <input
-              type="date"
-              value={form.end_date}
-              min={form.start_date}
-              onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value }))}
-              required
-              className="w-full rounded border border-[#0A4D66]/40 bg-[#001825] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7FD5FF]/40"
-            />
-          </div>
-        </div>
-
-        {computedDuration !== null && (
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <Icon icon="mdi:calendar-range" className="w-4 h-4" />
-            <span>
-              Duration:{" "}
-              <strong className="text-white">
-                {computedDuration} day{computedDuration !== 1 ? "s" : ""}
-              </strong>
-            </span>
-          </div>
-        )}
+        <CourseDetailsFields
+          values={form}
+          onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+          files={files}
+          onFilesChange={setFiles}
+          course={current}
+          onRemoveExisting={handleRemoveDocument}
+        />
 
         <div>
           <label className="block text-xs text-gray-400 mb-1">Status</label>
@@ -176,9 +190,12 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
               </option>
             ))}
           </select>
-          {form.status === "cancelled" && (
+          <p className="mt-1 text-[11px] text-gray-500">
+            Moves to Ongoing on the start date and to Completed after the end date automatically.
+          </p>
+          {form.status === "cancelled" && course?.pass && (
             <p className="mt-1 text-xs text-amber-400">
-              Cancelling will also decline the linked pass/leave record.
+              Cancelling removes the institutional pass recorded on this course from the pass records.
             </p>
           )}
         </div>
@@ -204,10 +221,10 @@ export const EditCourseModal = ({ course, onClose }: Props) => {
           </button>
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isUploading}
             className="px-4 py-2 rounded bg-[#0369A1] text-xs text-white font-medium hover:bg-[#0369A1]/90 disabled:opacity-50"
           >
-            {isLoading ? "Saving..." : "Save Changes"}
+            {isLoading ? "Saving..." : isUploading ? "Uploading..." : "Save Changes"}
           </button>
         </div>
       </form>

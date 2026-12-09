@@ -2011,6 +2011,8 @@ export const PersonnelDetailPage = () => {
                       <th className="px-4 py-3 text-left">Institution</th>
                       <th className="px-4 py-3 text-left">Start Date</th>
                       <th className="px-4 py-3 text-left">End Date</th>
+                      <th className="px-4 py-3 text-left">Duration</th>
+                      <th className="px-4 py-3 text-left">Institutional Pass</th>
                       <th className="px-4 py-3 text-left">Status</th>
                       <th className="px-4 py-3 text-left">Remarks</th>
                       <th className="px-4 py-3 text-right">Actions</th>
@@ -2019,7 +2021,7 @@ export const PersonnelDetailPage = () => {
                   <tbody>
                     {courses.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className={cn("px-4 py-6 text-center italic", isDark ? "text-gray-500" : "text-slate-400")}>
+                        <td colSpan={9} className={cn("px-4 py-6 text-center italic", isDark ? "text-gray-500" : "text-slate-400")}>
                           No course records yet.
                         </td>
                       </tr>
@@ -2055,6 +2057,15 @@ export const PersonnelDetailPage = () => {
                               month: "short",
                               year: "numeric",
                             })}
+                          </td>
+                          <td className={cn("px-4 py-3", isDark ? "text-gray-300" : "text-slate-700")}>
+                            {course.duration_days ?? "—"}d{" "}
+                            <span className="ml-1 text-[10px] uppercase tracking-wide opacity-70">{course.course_length}</span>
+                          </td>
+                          <td className={cn("px-4 py-3", isDark ? "text-gray-300" : "text-slate-700")}>
+                            {course.institutional_pass_start_date
+                              ? `${new Date(course.institutional_pass_start_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} – ${new Date(course.institutional_pass_end_date ?? "").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} (${course.institutional_pass_duration}d)`
+                              : "—"}
                           </td>
                           <td className="px-4 py-3">
                             <span

@@ -240,6 +240,10 @@ export type WorkOrderTask = {
   program?: MaintenanceProgram | null;
   defect?: DefectRecord | null;
   maintenanceInventories?: MaintenanceInventoryRecord[];
+  /** The part the task applies to (loaded on the work order). */
+  component?: { id: number; part_number?: string | null; serial_number?: string | null; component_type?: { name?: string | null } | null } | null;
+  engine?: { id: number; model?: string | null; serial_number?: string | null } | null;
+  avionics?: { id: number; model?: string | null; serial_number?: string | null } | null;
 };
 
 export type WorkOrderTaskPersonnel = {
@@ -355,6 +359,60 @@ export type WorkOrderResponse = {
   deleted_at?: string | null;
   asset?: WorkOrderAsset;
   tasks?: WorkOrderTask[];
+  // NAAVN-005 workpack fields: the work order's description and the
+  // component OFF/ON rows.
+  work_order_number?: string | null;
+  location?: string | null;
+  work_date?: string | null;
+  airframe_total_time?: number | null;
+  engine_total_time?: number | null;
+  task_defect?: string | null;
+  action_taken?: string | null;
+  engineer_name?: string | null;
+  engineer_licence_number?: string | null;
+  certifying_engineer_name?: string | null;
+  certifying_engineer_licence_number?: string | null;
+  components?: WorkOrderComponentRow[];
+};
+
+/** A COMPONENT DESCRIPTION / P/N OFF / S/N OFF / P/N ON / S/N ON row. */
+export type WorkOrderComponentRow = {
+  id?: number;
+  description: string | null;
+  part_number_off: string | null;
+  serial_number_off: string | null;
+  part_number_on: string | null;
+  serial_number_on: string | null;
+};
+
+/** One task's changes on the Edit Work Order page. Send at most one of component/engine/avionics; sending any sets the task's part. */
+export type WorkOrderTaskEdit = {
+  id: number;
+  description?: string | null;
+  personnel_ids?: number[];
+  component_id?: number | null;
+  engine_id?: number | null;
+  avionics_id?: number | null;
+};
+
+/** PUT /work-orders/{id}. Every field is optional; `components` replaces the rows, `tasks` edits existing tasks. */
+export type UpdateWorkOrderRequest = {
+  id: number | string;
+  status?: string;
+  title?: string;
+  reported_by?: number | null;
+  location?: string | null;
+  work_date?: string | null;
+  airframe_total_time?: number | null;
+  engine_total_time?: number | null;
+  task_defect?: string | null;
+  action_taken?: string | null;
+  engineer_name?: string | null;
+  engineer_licence_number?: string | null;
+  certifying_engineer_name?: string | null;
+  certifying_engineer_licence_number?: string | null;
+  components?: Omit<WorkOrderComponentRow, "id">[];
+  tasks?: WorkOrderTaskEdit[];
 };
 
 export type MaintenanceComponent = {
@@ -549,16 +607,14 @@ export const maintenanceApi = createApi({
         { type: "ComplianceRecords", id: "LIST" },
       ],
     }),
-    updateWorkOrder: builder.mutation<
-      WorkOrderResponse,
-      { id: number | string; status?: string; title?: string }
-    >({
+    updateWorkOrder: builder.mutation<WorkOrderResponse, UpdateWorkOrderRequest>({
       query: ({ id, ...body }) => ({
         url: `/work-orders/${id}`,
         method: "PUT",
         data: body,
       }),
-      invalidatesTags: [
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: "WorkOrders", id: Number(id) },
         { type: "WorkOrders", id: "LIST" },
         { type: "ComplianceRecords", id: "LIST" },
       ],

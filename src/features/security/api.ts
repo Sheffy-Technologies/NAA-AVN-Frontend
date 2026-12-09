@@ -198,6 +198,7 @@ type RolesApiResponse =
 export type SystemSettings = {
   otp_login_enabled?: boolean;
   pass_interval_months?: number;
+  long_course_months?: number;
   [key: string]: unknown;
 };
 

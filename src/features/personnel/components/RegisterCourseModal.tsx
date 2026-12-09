@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import Modal from "@/shared/ui/modal/Modal";
-import { Icon } from "@/shared/icons/Icon";
-import { useRegisterCourseMutation } from "../courseApi";
+import { isLongCourse, useRegisterCourseMutation, useUploadCourseDocumentMutation } from "../courseApi";
+import { CourseDetailsFields } from "./CourseDetailsFields";
+import { EMPTY_COURSE_FILES, institutionalPassPayload, useLongCourseMonths, type CourseFiles } from "../courseForm";
 import { useGetPersonnelQuery } from "../api";
 import { useAppDispatch } from "@/app/store";
 import { showToast } from "@/shared/store/toastSlice";
@@ -21,6 +22,9 @@ export const RegisterCourseModal = ({
 }: Props) => {
   const dispatch = useAppDispatch();
   const [registerCourse, { isLoading }] = useRegisterCourseMutation();
+  const [uploadDocument, { isLoading: isUploading }] = useUploadCourseDocumentMutation();
+  const longMonths = useLongCourseMonths();
+  const [files, setFiles] = useState<CourseFiles>(EMPTY_COURSE_FILES);
   const { data: allPersonnel = [] } = useGetPersonnelQuery(
     { units: [], ranks: [], branches: [], specialties: [], status: [], corps: [] },
     { skip: !!personnelId },
@@ -33,6 +37,8 @@ export const RegisterCourseModal = ({
     location: "",
     start_date: "",
     end_date: "",
+    institutional_pass_start_date: "",
+    institutional_pass_end_date: "",
     remarks: "",
   });
 
@@ -40,18 +46,7 @@ export const RegisterCourseModal = ({
     if (personnelId) setForm((f) => ({ ...f, personnel_id: String(personnelId) }));
   }, [personnelId]);
 
-  const computedDuration =
-    form.start_date && form.end_date
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(form.end_date).getTime() - new Date(form.start_date).getTime()) /
-              86400000,
-          ) + 1,
-        )
-      : null;
-
-  const resetForm = () =>
+  const resetForm = () => {
     setForm({
       personnel_id: personnelId ? String(personnelId) : "",
       title: "",
@@ -59,39 +54,62 @@ export const RegisterCourseModal = ({
       location: "",
       start_date: "",
       end_date: "",
+      institutional_pass_start_date: "",
+      institutional_pass_end_date: "",
       remarks: "",
     });
+    setFiles(EMPTY_COURSE_FILES);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.personnel_id || !form.title || !form.start_date || !form.end_date) return;
 
+    let courseId: number;
     try {
-      await registerCourse({
+      const course = await registerCourse({
         personnel_id: Number(form.personnel_id),
         title: form.title,
         institution: form.institution || null,
         location: form.location || null,
         start_date: form.start_date,
         end_date: form.end_date,
+        ...institutionalPassPayload(form, longMonths),
         remarks: form.remarks || null,
       }).unwrap();
-
-      dispatch(
-        showToast({
-          message: "Course registered — a pass has been created for the duration.",
-          type: "success",
-        }),
-      );
-      resetForm();
-      onClose();
-    } catch {
-      dispatch(showToast({ message: "Failed to register course", type: "error" }));
+      courseId = course.id;
+    } catch (err) {
+      const message = (err as { data?: { message?: string } })?.data?.message;
+      dispatch(showToast({ message: message || "Failed to register course", type: "error" }));
+      return;
     }
+
+    // Documents go up once the course exists.
+    const isLong = isLongCourse(form.start_date, form.end_date, longMonths);
+    const queued = ([["course", files.course], ["institutional_pass", isLong ? files.institutional_pass : null]] as const)
+      .filter((entry): entry is readonly ["course" | "institutional_pass", File] => entry[1] !== null);
+    const failed: string[] = [];
+    for (const [kind, file] of queued) {
+      try {
+        await uploadDocument({ id: courseId, kind, file }).unwrap();
+      } catch {
+        failed.push(file.name);
+      }
+    }
+
+    dispatch(
+      showToast(
+        failed.length
+          ? { message: `Course registered, but ${failed.join(", ")} could not be uploaded. Add it from Edit.`, type: "error" }
+          : { message: "Course registered.", type: "success" },
+      ),
+    );
+    resetForm();
+    onClose();
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Register Course" className="max-w-lg">
+    <Modal open={open} onClose={onClose} title="Register Course" className="max-w-xl">
       <form onSubmit={handleSubmit} className="space-y-4 mt-2">
         {!personnelId && (
           <div>
@@ -154,49 +172,12 @@ export const RegisterCourseModal = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">Start Date</label>
-            <input
-              type="date"
-              value={form.start_date}
-              onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
-              required
-              className="w-full rounded border border-[#0A4D66]/40 bg-[#001825] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7FD5FF]/40"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">End Date</label>
-            <input
-              type="date"
-              value={form.end_date}
-              min={form.start_date}
-              onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value }))}
-              required
-              className="w-full rounded border border-[#0A4D66]/40 bg-[#001825] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#7FD5FF]/40"
-            />
-          </div>
-        </div>
-
-        {computedDuration !== null && (
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <Icon icon="mdi:calendar-range" className="w-4 h-4" />
-            <span>
-              Duration:{" "}
-              <strong className="text-white">
-                {computedDuration} day{computedDuration !== 1 ? "s" : ""}
-              </strong>
-            </span>
-          </div>
-        )}
-
-        <div className="rounded border border-[#0369A1]/30 bg-[#0369A1]/10 px-3 py-2 text-xs text-[#B7E6FF] flex items-start gap-2">
-          <Icon icon="mdi:information-outline" className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>
-            A pass/leave record will automatically be registered for the personnel
-            covering the course dates.
-          </span>
-        </div>
+        <CourseDetailsFields
+          values={form}
+          onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+          files={files}
+          onFilesChange={setFiles}
+        />
 
         <div>
           <label className="block text-xs text-gray-400 mb-1">Remarks</label>
@@ -219,10 +200,10 @@ export const RegisterCourseModal = ({
           </button>
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isUploading}
             className="px-4 py-2 rounded bg-[#0369A1] text-xs text-white font-medium hover:bg-[#0369A1]/90 disabled:opacity-50"
           >
-            {isLoading ? "Registering..." : "Register Course"}
+            {isLoading ? "Registering..." : isUploading ? "Uploading..." : "Register Course"}
           </button>
         </div>
       </form>

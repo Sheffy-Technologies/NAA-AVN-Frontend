@@ -204,6 +204,27 @@ export const SecurityPage = () => {
     }
   };
 
+  // Null until edited: shows the saved value until then.
+  const [longCourseEdit, setLongCourseEdit] = useState<string | null>(null);
+  const longCourseDraft = longCourseEdit ?? String(systemSettings?.long_course_months ?? "");
+
+  const handleSaveLongCourse = async () => {
+    const months = Number(longCourseDraft);
+    if (!Number.isInteger(months) || months < 1 || months > 24) {
+      dispatch(showToast({ message: "Enter a whole number of months between 1 and 24.", type: "error" }));
+      return;
+    }
+
+    try {
+      await updateSystemSettings({ long_course_months: months }).unwrap();
+      dispatch(showToast({ message: "Long course threshold updated.", type: "success" }));
+      setLongCourseEdit(null);
+      void refetchSystemSettings();
+    } catch {
+      dispatch(showToast({ message: "Failed to update the long course threshold.", type: "error" }));
+    }
+  };
+
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
 
@@ -1792,6 +1813,48 @@ export const SecurityPage = () => {
                 <span className={chipText}>
                   Current: every {systemSettings?.pass_interval_months ?? 4} month
                   {(systemSettings?.pass_interval_months ?? 4) === 1 ? "" : "s"}
+                </span>
+              </div>
+            </div>
+
+            <div className={cn("rounded-xl border p-5", borderSubtleCls, cardBg)}>
+              <h3 className={cn("text-base font-semibold", titleText)}>
+                Long Course Threshold
+              </h3>
+              <p className={cn("mt-1 text-sm", mutedText)}>
+                Courses longer than this are long courses, where the training institution may grant a
+                pass that is recorded on the course and counts towards pass eligibility. Shorter courses
+                never affect pass eligibility.
+              </p>
+
+              <div className="mt-4 flex items-center gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={longCourseDraft}
+                  onChange={(event) => setLongCourseEdit(event.target.value)}
+                  disabled={isSystemSettingsLoading || isSavingSystemSettings}
+                  aria-label="Long course threshold in months"
+                  className={cn("w-24 rounded border px-3 py-2 text-sm focus:outline-none", borderCls, isDark ? "bg-[#001219] text-white" : "bg-white text-gray-900")}
+                />
+                <span className={cn("text-sm", mutedText)}>months</span>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveLongCourse()}
+                  disabled={isSystemSettingsLoading || isSavingSystemSettings}
+                  className={cn("inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold disabled:opacity-60", accentChipBorder, accentBtnBg, accentText)}
+                >
+                  <Icon icon="mdi:content-save-outline" className="h-4 w-4" />
+                  {isSavingSystemSettings ? "Saving..." : "Save"}
+                </button>
+              </div>
+
+              <div className={cn("mt-4 inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs", borderCls, chipBg)}>
+                <Icon icon="mdi:school-outline" className={cn("h-4 w-4", accentText)} />
+                <span className={chipText}>
+                  Current: longer than {systemSettings?.long_course_months ?? 2} month
+                  {(systemSettings?.long_course_months ?? 2) === 1 ? "" : "s"}
                 </span>
               </div>
             </div>
