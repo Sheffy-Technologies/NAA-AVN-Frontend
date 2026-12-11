@@ -147,7 +147,7 @@ export const BudgetStatementPage = () => {
           {[
             { label: "Opening Balance", value: totals.allocated, color: "text-white" },
             {
-              label: "Allocated amount",
+              label: "Total Allocated Amount",
               value: totals.allocated + totals.total_income,
               color: "text-emerald-300",
             },

@@ -266,7 +266,7 @@ export const FinancePage = () => {
         },
         {
           id: "allocated",
-          label: "Allocated amount",
+          label: "Total Allocated Amount",
           value: fmtCurrency(allocated),
           icon: "mdi:cash-plus",
           info: "All the money put into this account: its opening balance plus every income recorded on it.",
@@ -284,8 +284,8 @@ export const FinancePage = () => {
           label: "Available",
           value: fmtCurrency(available),
           icon: "mdi:scale-balance",
-          info: "What is left to spend on this account. The allocated amount already includes the opening balance.",
-          formula: "Allocated amount − Total Expense",
+          info: "What is left to spend on this account. The total allocated amount already includes the opening balance.",
+          formula: "Total Allocated Amount − Total Expense",
         },
       ];
     }

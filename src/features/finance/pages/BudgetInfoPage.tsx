@@ -392,7 +392,7 @@ export const BudgetInfoPage = () => {
               <div className="h-20 bg-[#001825] border border-[#0A4D66]/40 rounded-lg px-4 flex items-center justify-between">
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-gray-400">
-                    Budget
+                    Opening Balance
                   </p>
                   <p className="text-lg sm:text-xl font-semibold text-white">
                     {formatBudgetCurrency(budget.amount)}
