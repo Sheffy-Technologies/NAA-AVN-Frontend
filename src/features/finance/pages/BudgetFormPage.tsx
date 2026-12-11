@@ -203,7 +203,7 @@ export const BudgetFormPage = () => {
 
           <div className="space-y-1">
             <label className="text-[11px] uppercase text-gray-400">
-              Allocated amount
+              Opening Balance
             </label>
             <input
               type="number"

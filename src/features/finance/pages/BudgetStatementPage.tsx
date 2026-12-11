@@ -145,10 +145,10 @@ export const BudgetStatementPage = () => {
         {/* Totals */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
           {[
-            { label: "Total Amount Received", value: totals.allocated, color: "text-white" },
+            { label: "Opening Balance", value: totals.allocated, color: "text-white" },
             {
               label: "Allocated amount",
-              value: totals.total_income,
+              value: totals.allocated + totals.total_income,
               color: "text-emerald-300",
             },
             {

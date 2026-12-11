@@ -147,17 +147,21 @@ export const BudgetInfoPage = () => {
   const totalExpenseAmount = useMemo(
     () =>
       relatedExpenses.reduce((sum, expense) => {
-        return sum + expense.total_cost;
+        return sum + Number(expense.total_cost ?? 0);
       }, 0),
     [relatedExpenses],
   );
 
-  const remainingAmount = budget ? budget.amount - totalExpenseAmount : 0;
+  // Same figures as the finance dashboard: allocated is the opening balance
+  // plus income received, and expenses are measured against it.
+  const allocatedAmount = budget
+    ? Number(budget.amount ?? 0) + Number(budget.total_income ?? 0)
+    : 0;
+
+  const remainingAmount = allocatedAmount - totalExpenseAmount;
 
   const utilisation =
-    budget && budget.amount > 0
-      ? (totalExpenseAmount / budget.amount) * 100
-      : 0;
+    allocatedAmount > 0 ? (totalExpenseAmount / allocatedAmount) * 100 : 0;
 
   const budgetIdLabel = budget
     ? `BUD-${budget.id.toString().padStart(6, "0")}`

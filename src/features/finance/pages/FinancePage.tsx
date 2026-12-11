@@ -6,6 +6,7 @@ import { onInteractiveRowClick, onInteractiveRowKeyDown } from "@/shared/utils/o
 import { FloatingActionMenu } from "@/shared/ui/menu/FloatingActionMenu";
 import { downloadElementAsPdf } from "@/shared/utils/downloadPdf";
 import { BackButton } from "@/shared/ui/button/BackButton";
+import { InfoTip } from "@/shared/ui/tooltip/InfoTip";
 import {
   useGetFinanceDashboardQuery,
   useGetExpensesQuery,
@@ -62,12 +63,43 @@ type BudgetRow = {
   aircraft: string;
   unit: string;
   unitId: number;
-  amount: number;
+  currencySymbol: string;
+  /** Opening balance plus all income received. */
+  allocated: number;
+  /** Allocated minus total expense. */
+  remaining: number;
   period: string;
   startDate: string;
   endDate: string;
   createdAt: string;
 };
+
+type SummaryCard = {
+  id: string;
+  label: string;
+  value: string;
+  icon: string;
+  /** Explains, behind the card's "i" icon, where the value comes from. */
+  info: string;
+  formula?: string;
+};
+
+/**
+ * Account figures. `amount` is the opening balance; money received later is
+ * recorded as income. The API may send decimals as strings.
+ */
+const getAccountFigures = (budget: FinanceBudget) => {
+  const opening = Number(budget.amount ?? 0);
+  const expense = Number(budget.total_expense ?? 0);
+  const allocated = opening + Number(budget.total_income ?? 0);
+  return { opening, expense, allocated, available: allocated - expense };
+};
+
+const formatMoney = (symbol: string, value: number) =>
+  `${symbol}${value.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 
 const EXPENSE_IMPORT_FIELDS: ImportCsvField[] = [
   { key: "part_name", label: "Item Description", required: true, example: "Hydraulic Fluid" },
@@ -205,7 +237,7 @@ export const FinancePage = () => {
   const budgetActionButtonRef = useRef<HTMLButtonElement | null>(null);
   const expenseSliderRef = useRef<HTMLDivElement>(null);
 
-  const summaryCards = useMemo(() => {
+  const summaryCards = useMemo((): SummaryCard[] => {
     const selected =
       resolvedSelectedAccountId != null
         ? (budgetsData ?? []).find((b) => b.id === resolvedSelectedAccountId)
@@ -217,45 +249,43 @@ export const FinancePage = () => {
     const fmtCurrency = (value: number | string | undefined | null) => {
       const n = typeof value === "string" ? Number(value) : (value ?? null);
       if (n == null || Number.isNaN(n)) return `${symbol}—`;
-      return `${symbol}${n.toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
+      return formatMoney(symbol, n);
     };
 
     if (selected) {
-      const allocated = Number(selected.amount ?? 0);
-      const totalIncome = Number(selected.total_income ?? 0);
-      const totalExpense = Number(selected.total_expense ?? 0);
-      const remaining =
-        selected.remaining_amount != null
-          ? Number(selected.remaining_amount)
-          : allocated + totalIncome - totalExpense;
+      const { opening, allocated, expense, available } =
+        getAccountFigures(selected);
 
       return [
         {
-          id: "allocated",
-          label: "Total Amount Received",
-          value: fmtCurrency(allocated),
+          id: "opening",
+          label: "Opening Balance",
+          value: fmtCurrency(opening),
           icon: "mdi:wallet-outline",
+          info: "The amount entered when this account was created, before any income or expense.",
         },
         {
-          id: "income",
+          id: "allocated",
           label: "Allocated amount",
-          value: fmtCurrency(totalIncome),
+          value: fmtCurrency(allocated),
           icon: "mdi:cash-plus",
+          info: "All the money put into this account: its opening balance plus every income recorded on it.",
+          formula: "Opening Balance + Total Income",
         },
         {
           id: "expense",
           label: "Total Expense",
-          value: fmtCurrency(totalExpense),
+          value: fmtCurrency(expense),
           icon: "mdi:cash-minus",
+          info: "The total cost of every expense charged to this account.",
         },
         {
           id: "available",
           label: "Available",
-          value: fmtCurrency(remaining),
+          value: fmtCurrency(available),
           icon: "mdi:scale-balance",
+          info: "What is left to spend on this account. The allocated amount already includes the opening balance.",
+          formula: "Allocated amount − Total Expense",
         },
       ];
     }
@@ -266,24 +296,28 @@ export const FinancePage = () => {
         label: "Total Expense",
         value: fmtCurrency(dashboard?.total_expense),
         icon: "mdi:credit-card-outline",
+        info: "The total cost of every expense on all accounts. Amounts in different currencies are added together without conversion.",
       },
       {
         id: "monthly",
         label: "Monthly",
         value: fmtCurrency(dashboard?.current_month_expense),
         icon: "mdi:calendar-month-outline",
+        info: "The total cost of expenses entered into the system this calendar month, on all accounts. It goes by the day the expense was entered, not the expense date. Currencies are not converted.",
       },
       {
         id: "quarterly",
         label: "Quarterly",
         value: fmtCurrency(dashboard?.current_quarter_expense),
         icon: "mdi:calendar-blank-outline",
+        info: "The total cost of expenses entered into the system this calendar quarter, on all accounts. It goes by the day the expense was entered, not the expense date. Currencies are not converted.",
       },
       {
         id: "accounts",
         label: "Accounts",
         value: fmtCurrency(dashboard?.budget),
         icon: "mdi:bank-outline",
+        info: "The opening balances of all accounts added together. Income and expenses are not included, and currencies are not converted.",
       },
     ];
   }, [dashboard, resolvedSelectedAccountId, budgetsData]);
@@ -346,20 +380,26 @@ export const FinancePage = () => {
   const budgets: BudgetRow[] = useMemo(() => {
     if (!budgetsData) return [];
 
-    return budgetsData.map((budget: FinanceBudget) => ({
-      id: budget.id,
-      name: budget.name,
-      category: budget.budget_category?.name ?? budget.expense_category?.name ?? "-",
-      categoryId: budget.budget_category_id ?? budget.expense_category_id ?? 0,
-      aircraft: budget.aircraft?.name ?? "-",
-      unit: budget.unit?.name ?? "-",
-      unitId: budget.unit_id,
-      amount: budget.amount,
-      period: `${budget.start_date ?? ""} - ${budget.end_date ?? ""}`,
-      startDate: budget.start_date,
-      endDate: budget.end_date,
-      createdAt: budget.created_at,
-    }));
+    return budgetsData.map((budget: FinanceBudget) => {
+      const { allocated, available } = getAccountFigures(budget);
+
+      return {
+        id: budget.id,
+        name: budget.name,
+        category: budget.budget_category?.name ?? budget.expense_category?.name ?? "-",
+        categoryId: budget.budget_category_id ?? budget.expense_category_id ?? 0,
+        aircraft: budget.aircraft?.name ?? "-",
+        unit: budget.unit?.name ?? "-",
+        unitId: budget.unit_id,
+        currencySymbol: budget.currency?.symbol || budget.currency?.code || "₦",
+        allocated,
+        remaining: available,
+        period: `${budget.start_date ?? ""} - ${budget.end_date ?? ""}`,
+        startDate: budget.start_date,
+        endDate: budget.end_date,
+        createdAt: budget.created_at,
+      };
+    });
   }, [budgetsData]);
 
   const expenseCategories = (expenseCategoriesData ?? []) as
@@ -731,6 +771,9 @@ export const FinancePage = () => {
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] sm:text-xs uppercase tracking-wide text-gray-400">
                     {card.label}
+                    <InfoTip title={card.label} formula={card.formula}>
+                      {card.info}
+                    </InfoTip>
                   </p>
                   <p
                     className="text-lg sm:text-xl xl:text-2xl 2xl:text-3xl font-semibold text-white mt-1 tabular-nums break-all leading-tight"
@@ -1187,10 +1230,10 @@ export const FinancePage = () => {
                         {budget.category}
                       </td>
                       <td className="px-4 py-3 align-middle text-white">
-                        ₦{budget.amount.toLocaleString()}
+                        {formatMoney(budget.currencySymbol, budget.allocated)}
                       </td>
                       <td className="px-4 py-3 align-middle text-white">
-                        ₦{budget.amount.toLocaleString()}
+                        {formatMoney(budget.currencySymbol, budget.remaining)}
                       </td>
                       <td className="px-4 py-3 align-middle text-white">
                         Active
@@ -1283,7 +1326,7 @@ export const FinancePage = () => {
                       <div className="text-right text-xs">
                         <p className="text-gray-400">Amount</p>
                         <p className="font-semibold text-white">
-                          ₦{budget.amount.toLocaleString()}
+                          {formatMoney(budget.currencySymbol, budget.allocated)}
                         </p>
                       </div>
                     </div>
