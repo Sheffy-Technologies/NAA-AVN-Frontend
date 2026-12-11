@@ -87,7 +87,7 @@ export const FinanceFormPage = () => {
         budget_id: editingExpense.budget_id,
         unit_id: editingExpense.unit_id,
         expense_category_id: editingExpense.expense_category_id ?? "",
-        expense_type_id: editingExpense.expense_type_id,
+        expense_type_id: editingExpense.expense_type_id ?? "",
         asset_id: editingExpense.asset_id ?? "",
         part_number: editingExpense.part_number ?? "",
         part_name: editingExpense.part_name ?? "",
@@ -199,13 +199,8 @@ export const FinanceFormPage = () => {
       return;
     }
 
-    const selectedExpenseTypeId =
-      typeof values.expense_type_id === "number"
-        ? values.expense_type_id
-        : expenseTypes[0]?.id;
-
-    if (typeof selectedExpenseTypeId !== "number") {
-      setSubmitError("No expense types available.");
+    if (values.expense_type_id === "") {
+      setSubmitError("Select an expense type.");
       return;
     }
 
@@ -238,7 +233,7 @@ export const FinanceFormPage = () => {
     try {
       const payload = {
         expense_category_id: values.expense_category_id || null,
-        expense_type_id: selectedExpenseTypeId,
+        expense_type_id: values.expense_type_id,
         asset_id: values.asset_id || null,
         unit_id:
           typeof values.unit_id === "number" && values.unit_id > 0
@@ -340,6 +335,32 @@ export const FinanceFormPage = () => {
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-gray-400">
+                Expense Type <span className="text-red-400">*</span>
+              </label>
+              <select
+                value={
+                  values.expense_type_id === ""
+                    ? ""
+                    : String(values.expense_type_id)
+                }
+                onChange={handleChange("expense_type_id")}
+                aria-label="Select Expense Type"
+                className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none appearance-none"
+              >
+                <option value="">
+                  {expenseTypesData && expenseTypes.length === 0
+                    ? "No expense types set up"
+                    : "Select Expense Type"}
+                </option>
+                {expenseTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
                   </option>
                 ))}
               </select>

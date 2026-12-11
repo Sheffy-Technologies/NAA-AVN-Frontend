@@ -21,6 +21,7 @@ import {
   type FinanceExpenseCategory,
 } from "@/features/finance/api";
 import { useAppDispatch } from "@/app/store";
+import { useAppSelector } from "@/shared/hooks/redux";
 import { showToast } from "@/shared/store/toastSlice";
 import { useClickOutside } from "@/shared/hooks/useClickOutside";
 import { useGetUnitsQuery, type Unit } from "@/shared/api/units";
@@ -97,6 +98,12 @@ const formatMoney = (symbol: string, value: number) =>
     maximumFractionDigits: 2,
   })}`;
 
+const IMPORT_OPTIONS: ReadonlyArray<readonly [FinanceImportType, string]> = [
+  ["expenses", "Import Expenses"],
+  ["budget-incomes", "Import Budget Incomes"],
+  ["budgets", "Import Accounts"],
+];
+
 export const FinancePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -123,6 +130,11 @@ export const FinancePage = () => {
   const { data: unitsData } = useGetUnitsQuery();
   const [importType, setImportType] = useState<FinanceImportType | null>(null);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
+  // Whoever may add a kind of record may import it; the API checks the same.
+  const permissions = useAppSelector((state) => state.auth.user?.permissions);
+  const importOptions = IMPORT_OPTIONS.filter(([type]) =>
+    permissions?.includes(`${type}.create`),
+  );
   const importButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [selectedAccountId, setSelectedAccountId] = useState<
@@ -662,18 +674,20 @@ export const FinancePage = () => {
             <span>Generate Report</span>
           </button>
 
-          <button
-            type="button"
-            ref={importButtonRef}
-            onClick={() => setImportMenuOpen((open) => !open)}
-            aria-haspopup="menu"
-            aria-expanded={importMenuOpen}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
-          >
-            <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-            <span className="text-slate-700 dark:text-slate-200 font-semibold">Import</span>
-            <Icon icon="mdi:chevron-down" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-          </button>
+          {importOptions.length > 0 && (
+            <button
+              type="button"
+              ref={importButtonRef}
+              onClick={() => setImportMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={importMenuOpen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+            >
+              <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+              <span className="text-slate-700 dark:text-slate-200 font-semibold">Import</span>
+              <Icon icon="mdi:chevron-down" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -1430,13 +1444,7 @@ export const FinancePage = () => {
         widthClassName="w-48"
       >
         <div className="py-1 text-xs" role="menu">
-          {(
-            [
-              ["expenses", "Import Expenses"],
-              ["budget-incomes", "Import Budget Incomes"],
-              ["budgets", "Import Accounts"],
-            ] as const
-          ).map(([type, label]) => (
+          {importOptions.map(([type, label]) => (
             <button
               key={type}
               type="button"
