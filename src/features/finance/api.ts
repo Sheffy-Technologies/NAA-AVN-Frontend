@@ -71,7 +71,7 @@ export type FinanceBudget = {
   budget_category_id?: number;
   expense_category_id?: number;
   currency_id?: number | null;
-  aircraft_id: number;
+  asset_id?: number | null;
   unit_id: number;
   name: string;
   amount: number;
@@ -83,7 +83,7 @@ export type FinanceBudget = {
   budget_category?: FinanceBudgetCategory;
   expense_category?: FinanceExpenseCategory;
   currency?: FinanceCurrency | null;
-  aircraft: FinanceAircraft;
+  asset?: { id: number; name: string } | null;
   unit: FinanceUnit;
   total_expense?: number | string;
   total_income?: number | string;
@@ -129,9 +129,9 @@ export type BudgetStatementResponse = {
 
 export type FinanceExpense = {
   id: number;
-  expense_category_id: number;
+  expense_category_id: number | null;
   expense_type_id: number;
-  aircraft_id: number;
+  asset_id: number | null;
   unit_id: number;
   budget_id: number;
   part_number: string;
@@ -143,17 +143,17 @@ export type FinanceExpense = {
   date?: string | null;
   created_at: string;
   updated_at: string;
-  expense_category: FinanceExpenseCategory;
+  expense_category: FinanceExpenseCategory | null;
   expense_type: FinanceExpenseType;
-  aircraft: FinanceAircraft;
+  asset?: { id: number; name: string } | null;
   unit: FinanceUnit;
   budget: FinanceBudget;
 };
 
 export type CreateExpensePayload = {
-  expense_category_id?: number;
+  expense_category_id?: number | null;
   expense_type_id: number;
-  aircraft_id: number;
+  asset_id?: number | null;
   unit_id: number;
   budget_id: number;
   part_number: string;
@@ -177,6 +177,49 @@ export type CreateBudgetPayload = {
   unit_id: number;
 };
 
+export type FinanceImportType = "expenses" | "budget-incomes" | "budgets";
+
+/** Columns and ID lists of an import, from the backend's FinanceImport. */
+export type FinanceImportTemplate = {
+  type: FinanceImportType;
+  /** Name of the sheet to fill in. */
+  sheet: string;
+  max_rows: number;
+  columns: Array<{
+    key: string;
+    label: string;
+    required: boolean;
+    type: "text" | "number" | "integer" | "date" | "lookup";
+    help: string;
+    example: string | null;
+    /** For a foreign key: the `key` of its entry in `lookups`. */
+    lookup: string | null;
+  }>;
+  lookups: Array<{
+    key: string;
+    sheet: string;
+    rows: Array<{
+      id: number;
+      name: string;
+      /** "ID - Name", as offered by the dropdown. */
+      value: string;
+      details: Record<string, string | null>;
+    }>;
+  }>;
+};
+
+export type FinanceImportRow = {
+  /** Row number in the sheet, so errors can point to it. */
+  row: number;
+  values: Record<string, string>;
+};
+
+export type FinanceImportRowError = {
+  row: number;
+  column: string;
+  message: string;
+};
+
 export const financeApi = createApi({
   reducerPath: "financeApi",
   baseQuery: axiosBaseQuery(),
@@ -187,6 +230,10 @@ export const financeApi = createApi({
         url: "/dashboard/finance",
         method: "GET",
       }),
+      providesTags: [
+        { type: "Expenses", id: "LIST" },
+        { type: "Budgets", id: "LIST" },
+      ],
     }),
     getExpenses: builder.query<FinanceExpense[], void>({
       query: () => ({
@@ -300,6 +347,34 @@ export const financeApi = createApi({
         { type: "Budgets", id: "LIST" },
       ],
     }),
+    getFinanceImportTemplate: builder.query<
+      FinanceImportTemplate,
+      FinanceImportType
+    >({
+      query: (type) => ({
+        url: `/finance-imports/${type}`,
+        method: "GET",
+      }),
+    }),
+    importFinanceRows: builder.mutation<
+      { valid: number; imported: number },
+      { type: FinanceImportType; rows: FinanceImportRow[]; dry_run?: boolean }
+    >({
+      query: ({ type, ...data }) => ({
+        url: `/finance-imports/${type}`,
+        method: "POST",
+        data,
+      }),
+      // Account totals come from expenses and incomes, so any import moves them.
+      invalidatesTags: (result) =>
+        result?.imported
+          ? [
+              { type: "Expenses", id: "LIST" },
+              { type: "Budgets", id: "LIST" },
+              { type: "BudgetIncomes", id: "LIST" },
+            ]
+          : [],
+    }),
     getExpenseCategories: builder.query<FinanceExpenseCategory[], void>({
       query: () => ({
         url: "/expense-categories",
@@ -347,6 +422,8 @@ export const {
   useGetBudgetIncomesQuery,
   useCreateBudgetIncomeMutation,
   useDeleteBudgetIncomeMutation,
+  useGetFinanceImportTemplateQuery,
+  useImportFinanceRowsMutation,
   useGetExpenseCategoriesQuery,
   useGetBudgetCategoriesQuery,
   useGetCurrenciesQuery,

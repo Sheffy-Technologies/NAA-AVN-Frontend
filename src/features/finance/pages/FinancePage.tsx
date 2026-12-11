@@ -13,12 +13,10 @@ import {
   useGetBudgetsQuery,
   useGetBudgetIncomesQuery,
   useGetExpenseCategoriesQuery,
-  useGetExpenseTypesQuery,
-  useGetAircraftQuery,
   useDeleteExpenseMutation,
   useDeleteBudgetMutation,
-  useCreateExpenseMutation,
   type FinanceExpense,
+  type FinanceImportType,
   type FinanceBudget,
   type FinanceExpenseCategory,
 } from "@/features/finance/api";
@@ -27,10 +25,7 @@ import { showToast } from "@/shared/store/toastSlice";
 import { useClickOutside } from "@/shared/hooks/useClickOutside";
 import { useGetUnitsQuery, type Unit } from "@/shared/api/units";
 import { SearchableSelect } from "@/shared/ui/select/SearchableSelect";
-import {
-  ImportCsvModal,
-  type ImportCsvField,
-} from "@/shared/components/ImportCsvModal";
+import { FinanceImportModal } from "@/features/finance/components/FinanceImportModal";
 
 type FinanceTabKey = "expenses" | "budgets";
 type FinanceViewMode = "table" | "grid";
@@ -102,20 +97,6 @@ const formatMoney = (symbol: string, value: number) =>
     maximumFractionDigits: 2,
   })}`;
 
-const EXPENSE_IMPORT_FIELDS: ImportCsvField[] = [
-  { key: "part_name", label: "Item Description", required: true, example: "Hydraulic Fluid" },
-  { key: "part_number", label: "Part Number", required: true, example: "PN-77213" },
-  { key: "category", label: "Category", required: false, example: "Consumables" },
-  { key: "expense_type", label: "Expense Type", required: true, example: "Maintenance" },
-  { key: "aircraft", label: "Aircraft", required: true, example: "Mi-17" },
-  { key: "unit", label: "Unit", required: true, example: "1 Squadron" },
-  { key: "budget", label: "Budget / Account", required: true, example: "Operations Budget 2026" },
-  { key: "work_order", label: "Work Order", required: false, example: "WO-4021" },
-  { key: "quantity", label: "Quantity", required: true, example: "5" },
-  { key: "unit_cost", label: "Unit Cost", required: true, example: "2500" },
-  { key: "date", label: "Date (YYYY-MM-DD)", required: false, example: "2026-02-10" },
-];
-
 export const FinancePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -139,73 +120,10 @@ export const FinancePage = () => {
     isError: isBudgetsError,
   } = useGetBudgetsQuery();
   const { data: expenseCategoriesData } = useGetExpenseCategoriesQuery();
-  const { data: expenseTypesData } = useGetExpenseTypesQuery();
-  const { data: aircraftData } = useGetAircraftQuery();
   const { data: unitsData } = useGetUnitsQuery();
-  const [createExpense] = useCreateExpenseMutation();
-  const [isImportOpen, setIsImportOpen] = useState(false);
-
-  const handleImportExpenseRow = async (row: Record<string, string>) => {
-    const categoryMatch = row.category
-      ? (expenseCategoriesData ?? []).find(
-          (c) =>
-            c.name.trim().toLowerCase() === row.category.trim().toLowerCase(),
-        )
-      : undefined;
-    if (row.category && !categoryMatch) {
-      throw new Error(`Category "${row.category}" not found`);
-    }
-
-    const expenseTypeMatch = (expenseTypesData ?? []).find(
-      (t) =>
-        t.name.trim().toLowerCase() === row.expense_type.trim().toLowerCase(),
-    );
-    if (!expenseTypeMatch) {
-      throw new Error(`Expense type "${row.expense_type}" not found`);
-    }
-
-    const aircraftMatch = (aircraftData ?? []).find(
-      (a) => a.name.trim().toLowerCase() === row.aircraft.trim().toLowerCase(),
-    );
-    if (!aircraftMatch) {
-      throw new Error(`Aircraft "${row.aircraft}" not found`);
-    }
-
-    const unitMatch = (unitsData ?? []).find(
-      (u) => u.name.trim().toLowerCase() === row.unit.trim().toLowerCase(),
-    );
-    if (!unitMatch) {
-      throw new Error(`Unit "${row.unit}" not found`);
-    }
-
-    const budgetMatch = (budgetsData ?? []).find(
-      (b) => b.name.trim().toLowerCase() === row.budget.trim().toLowerCase(),
-    );
-    if (!budgetMatch) {
-      throw new Error(`Budget "${row.budget}" not found`);
-    }
-
-    const quantity = Number(row.quantity);
-    const unitCost = Number(row.unit_cost);
-    if (Number.isNaN(quantity) || Number.isNaN(unitCost)) {
-      throw new Error("Quantity and Unit Cost must be numbers");
-    }
-
-    await createExpense({
-      expense_category_id: categoryMatch?.id,
-      expense_type_id: expenseTypeMatch.id,
-      aircraft_id: aircraftMatch.id,
-      unit_id: unitMatch.id,
-      budget_id: budgetMatch.id,
-      part_number: row.part_number,
-      part_name: row.part_name,
-      work_order: row.work_order || "",
-      quantity,
-      unit_cost: unitCost,
-      total_cost: quantity * unitCost,
-      date: row.date || undefined,
-    }).unwrap();
-  };
+  const [importType, setImportType] = useState<FinanceImportType | null>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const importButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [selectedAccountId, setSelectedAccountId] = useState<
     number | null | "default"
@@ -360,7 +278,7 @@ export const FinancePage = () => {
         }),
         createdAt: expenseDateSource,
         category: expense.expense_category?.name ?? "-",
-        categoryId: expense.expense_category_id,
+        categoryId: expense.expense_category_id ?? 0,
         partName: expense.part_name,
         partNumber: expense.part_number,
         quantity: expense.quantity,
@@ -410,7 +328,7 @@ export const FinancePage = () => {
         name: budget.name,
         category: budget.budget_category?.name ?? budget.expense_category?.name ?? "-",
         categoryId: budget.budget_category_id ?? budget.expense_category_id ?? 0,
-        aircraft: budget.aircraft?.name ?? "-",
+        aircraft: budget.asset?.name ?? "-",
         unit: budget.unit?.name ?? "-",
         unitId: budget.unit_id,
         currencySymbol: budget.currency?.symbol || budget.currency?.code || "₦",
@@ -744,16 +662,18 @@ export const FinancePage = () => {
             <span>Generate Report</span>
           </button>
 
-          {activeTab === "expenses" && (
-            <button
-              type="button"
-              onClick={() => setIsImportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
-            >
-              <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-              <span className="text-slate-700 dark:text-slate-200 font-semibold">Import CSV</span>
-            </button>
-          )}
+          <button
+            type="button"
+            ref={importButtonRef}
+            onClick={() => setImportMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={importMenuOpen}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+          >
+            <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">Import</span>
+            <Icon icon="mdi:chevron-down" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+          </button>
 
           <button
             type="button"
@@ -1503,14 +1423,39 @@ export const FinancePage = () => {
         </>
       )}
 
-      <ImportCsvModal
-        open={isImportOpen}
-        title="Import Expenses from CSV"
-        fields={EXPENSE_IMPORT_FIELDS}
-        sampleFileName="expenses-import-sample.csv"
-        onImportRow={handleImportExpenseRow}
-        onClose={() => setIsImportOpen(false)}
-      />
+      <FloatingActionMenu
+        open={importMenuOpen}
+        anchorRef={importButtonRef}
+        onClose={() => setImportMenuOpen(false)}
+        widthClassName="w-48"
+      >
+        <div className="py-1 text-xs" role="menu">
+          {(
+            [
+              ["expenses", "Import Expenses"],
+              ["budget-incomes", "Import Budget Incomes"],
+              ["budgets", "Import Accounts"],
+            ] as const
+          ).map(([type, label]) => (
+            <button
+              key={type}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setImportType(type);
+                setImportMenuOpen(false);
+              }}
+              className="w-full px-3 py-2 text-left hover:bg-[#0A4D66]/20"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </FloatingActionMenu>
+
+      {importType && (
+        <FinanceImportModal type={importType} onClose={() => setImportType(null)} />
+      )}
 
       <FloatingActionMenu
         open={openExpenseDetailId !== null && openExpenseDetail !== null}

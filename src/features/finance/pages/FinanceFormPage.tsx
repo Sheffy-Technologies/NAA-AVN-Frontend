@@ -5,11 +5,11 @@ import {
   useCreateExpenseMutation,
   useUpdateExpenseMutation,
   useGetBudgetsQuery,
-  // useGetExpenseCategoriesQuery,
+  useGetExpenseCategoriesQuery,
   useGetExpenseTypesQuery,
   type FinanceBudget,
   type FinanceExpense,
-  // type FinanceExpenseCategory,
+  type FinanceExpenseCategory,
   type FinanceExpenseType,
 } from "@/features/finance/api";
 import {
@@ -22,6 +22,7 @@ import {
   useGetWorkOrdersQuery,
   type WorkOrderResponse,
 } from "@/features/maintenance/api";
+import { useGetAssetsQuery } from "@/features/assets/api";
 import { useGetUnitsQuery, type Unit } from "@/shared/api/units";
 import { BackButton, CancelButton } from "@/shared/ui/button";
 
@@ -30,7 +31,7 @@ type FinanceFormValues = {
   unit_id: number | "";
   expense_category_id: number | "";
   expense_type_id: number | "";
-  aircraft_id: number | "";
+  asset_id: number | "";
   part_number: string;
   part_name: string;
   vendor_supplier: string;
@@ -47,7 +48,7 @@ const emptyFormValues: FinanceFormValues = {
   unit_id: "",
   expense_category_id: "",
   expense_type_id: "",
-  aircraft_id: "",
+  asset_id: "",
   part_number: "",
   part_name: "",
   vendor_supplier: "",
@@ -77,7 +78,8 @@ export const FinanceFormPage = () => {
   const { data: suppliersData } = useGetSuppliersQuery();
   const { data: purchaseOrdersData } = useGetPurchaseOrdersQuery();
   const { data: workOrdersData } = useGetWorkOrdersQuery();
-  // const { data: categoriesData } = useGetExpenseCategoriesQuery();
+  const { data: assetsData } = useGetAssetsQuery();
+  const { data: categoriesData } = useGetExpenseCategoriesQuery();
   const { data: expenseTypesData } = useGetExpenseTypesQuery();
 
   const initialValues: FinanceFormValues = editingExpense
@@ -86,7 +88,7 @@ export const FinanceFormPage = () => {
         unit_id: editingExpense.unit_id,
         expense_category_id: editingExpense.expense_category_id ?? "",
         expense_type_id: editingExpense.expense_type_id,
-        aircraft_id: editingExpense.aircraft_id,
+        asset_id: editingExpense.asset_id ?? "",
         part_number: editingExpense.part_number ?? "",
         part_name: editingExpense.part_name ?? "",
         vendor_supplier: "",
@@ -114,7 +116,8 @@ export const FinanceFormPage = () => {
   const suppliers = (suppliersData ?? []) as InventorySupplier[];
   const purchaseOrders = (purchaseOrdersData ?? []) as PurchaseOrder[];
   const workOrders = (workOrdersData ?? []) as WorkOrderResponse[];
-  // const categories = (categoriesData ?? []) as FinanceExpenseCategory[];
+  const assets = assetsData ?? [];
+  const categories = (categoriesData ?? []) as FinanceExpenseCategory[];
   const expenseTypes = (expenseTypesData ?? []) as FinanceExpenseType[];
 
   const selectedBudget: FinanceBudget | undefined = useMemo(() => {
@@ -146,7 +149,7 @@ export const FinanceFormPage = () => {
           "unit_id",
           "expense_category_id",
           "expense_type_id",
-          "aircraft_id",
+          "asset_id",
         ];
 
         const nextValue: FinanceFormValues[keyof FinanceFormValues] =
@@ -170,11 +173,7 @@ export const FinanceFormPage = () => {
 
           if (budget) {
             nextValues.unit_id = budget.unit_id;
-            nextValues.expense_category_id =
-              typeof budget.expense_category_id === "number"
-                ? budget.expense_category_id
-                : "";
-            nextValues.aircraft_id = budget.aircraft_id;
+            nextValues.asset_id = budget.asset_id ?? prev.asset_id;
           }
         }
 
@@ -210,11 +209,6 @@ export const FinanceFormPage = () => {
       return;
     }
 
-    const selectedAircraftId =
-      typeof values.aircraft_id === "number"
-        ? values.aircraft_id
-        : selectedBudget.aircraft_id;
-
     if (!values.part_number.trim() || !values.part_name.trim()) {
       setSubmitError("Enter item description and units/measurement.");
       return;
@@ -243,11 +237,9 @@ export const FinanceFormPage = () => {
 
     try {
       const payload = {
-        ...(typeof values.expense_category_id === "number"
-          ? { expense_category_id: values.expense_category_id }
-          : {}),
+        expense_category_id: values.expense_category_id || null,
         expense_type_id: selectedExpenseTypeId,
-        aircraft_id: selectedAircraftId,
+        asset_id: values.asset_id || null,
         unit_id:
           typeof values.unit_id === "number" && values.unit_id > 0
             ? values.unit_id
@@ -332,7 +324,7 @@ export const FinanceFormPage = () => {
                 placeholder="Enter Item Description"
               />
             </div>
-            {/* <div className="space-y-1">
+            <div className="space-y-1">
               <label className="text-[11px] text-gray-400">Category</label>
               <select
                 value={
@@ -341,16 +333,17 @@ export const FinanceFormPage = () => {
                     : String(values.expense_category_id)
                 }
                 onChange={handleChange("expense_category_id")}
+                aria-label="Select Category"
                 className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none appearance-none"
               >
-                <option value="">Select Category</option>
+                <option value="">Select Category (Optional)</option>
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
                   </option>
                 ))}
               </select>
-            </div> */}
+            </div>
             <div className="space-y-1">
               <label className="text-[11px] text-gray-400">
                 Vendor/Supplier
@@ -429,6 +422,22 @@ export const FinanceFormPage = () => {
                 {units.map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] text-gray-400">Aircraft/Asset</label>
+              <select
+                value={values.asset_id === "" ? "" : String(values.asset_id)}
+                onChange={handleChange("asset_id")}
+                aria-label="Select Aircraft or Asset"
+                className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none appearance-none"
+              >
+                <option value="">Select Aircraft/Asset (Optional)</option>
+                {assets.map((asset) => (
+                  <option key={asset.id} value={asset.id}>
+                    {asset.tail_number ? `${asset.name} (${asset.tail_number})` : asset.name}
                   </option>
                 ))}
               </select>
