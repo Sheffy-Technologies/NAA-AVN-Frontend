@@ -11,6 +11,7 @@ import {
   useGetFinanceDashboardQuery,
   useGetExpensesQuery,
   useGetBudgetsQuery,
+  useGetBudgetIncomesQuery,
   useGetExpenseCategoriesQuery,
   useGetExpenseTypesQuery,
   useGetAircraftQuery,
@@ -214,6 +215,27 @@ export const FinancePage = () => {
 
   const resolvedSelectedAccountId =
     selectedAccountId === "default" ? (budgetsData?.[0]?.id ?? null) : selectedAccountId;
+
+  // currentData, not data: never show the previous account's credit while the
+  // newly selected account's incomes load.
+  const {
+    currentData: accountIncomes,
+    isFetching: isIncomesFetching,
+    isError: isIncomesError,
+  } = useGetBudgetIncomesQuery(
+    { budget_id: resolvedSelectedAccountId ?? undefined },
+    { skip: resolvedSelectedAccountId == null },
+  );
+
+  // Latest received date wins; for several on one day, the last one entered.
+  const recentCredit = useMemo(
+    () =>
+      [...(accountIncomes ?? [])].sort(
+        (a, b) =>
+          b.received_at.localeCompare(a.received_at) || b.id - a.id,
+      )[0],
+    [accountIncomes],
+  );
 
   const [expensesViewMode, setExpensesViewMode] =
     useState<FinanceViewMode>("table");
@@ -788,6 +810,41 @@ export const FinancePage = () => {
               </div>
             ))}
       </section>
+
+      {selectedAccount && (
+        <p className="mb-4 text-xs sm:text-sm text-gray-400">
+          Recent Credit:{" "}
+          {accountIncomes ? (
+            recentCredit ? (
+              <>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {formatMoney(
+                    selectedAccount.currency?.symbol ||
+                      selectedAccount.currency?.code ||
+                      "₦",
+                    Number(recentCredit.amount),
+                  )}
+                </span>
+                {` from ${recentCredit.source} on ${new Date(
+                  recentCredit.received_at,
+                ).toLocaleDateString("en-GB", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })}`}
+              </>
+            ) : (
+              "No income recorded yet"
+            )
+          ) : isIncomesFetching ? (
+            "Loading..."
+          ) : isIncomesError ? (
+            "Could not be loaded"
+          ) : (
+            "—"
+          )}
+        </p>
+      )}
 
       <section className="bg-[#001219] border border-[#0A4D66]/40 rounded-xl overflow-visible min-h-90">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-[#0A4D66]/40 bg-[#001219]">
