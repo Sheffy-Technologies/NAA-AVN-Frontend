@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/shared/utils/cn";
-import { PrimaryButton, SqPanel, SqStatus, SqTable } from "@/features/safety/components/sqUi";
+import { PrimaryButton, SecondaryButton, SqPanel, SqStatus, SqTable } from "@/features/safety/components/sqUi";
 import { useFieldClass, useSqPermissions } from "@/features/safety/components/sqHelpers";
 import { useGetStockIssuesQuery, type StockIssue } from "../api";
+import { StockIssueImportModal } from "./StockIssueImportModal";
 import { ISSUE_STATUS_LABEL, ISSUE_STATUS_TONE, formatIssueDate } from "../stockIssueHelpers";
 
 /** "Issues" tab of the Inventory page: vouchers sending stock between units. */
@@ -13,6 +14,7 @@ export const StockIssuesTab = () => {
   const { has } = useSqPermissions();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const { data: issues = [], isLoading } = useGetStockIssuesQuery({ q: q || undefined, status: status || undefined });
   const open = (id: number) => navigate(`/dashboard/inventory/issues/${id}`, { state: { from: "/dashboard/inventory?tab=issues", fromLabel: "Issues" } });
 
@@ -22,9 +24,14 @@ export const StockIssuesTab = () => {
       subtitle="Inventory sent from one unit to another. Stock leaves the sending unit when issued and is added to the receiving unit when they confirm receipt."
       action={
         has("stock-issues.create") ? (
-          <PrimaryButton onClick={() => navigate("/dashboard/inventory/issues/new", { state: { from: "/dashboard/inventory?tab=issues", fromLabel: "Issues" } })}>
-            New issue voucher
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton icon="mdi:file-upload-outline" onClick={() => setIsImportOpen(true)}>
+              Import Excel / CSV
+            </SecondaryButton>
+            <PrimaryButton onClick={() => navigate("/dashboard/inventory/issues/new", { state: { from: "/dashboard/inventory?tab=issues", fromLabel: "Issues" } })}>
+              New issue voucher
+            </PrimaryButton>
+          </div>
         ) : undefined
       }
     >
@@ -72,6 +79,7 @@ export const StockIssuesTab = () => {
           { key: "status", label: "Status", align: "right", render: (r) => <SqStatus value={ISSUE_STATUS_TONE[r.status]} label={ISSUE_STATUS_LABEL[r.status]} /> },
         ]}
       />
+      {isImportOpen && <StockIssueImportModal onClose={() => setIsImportOpen(false)} />}
     </SqPanel>
   );
 };

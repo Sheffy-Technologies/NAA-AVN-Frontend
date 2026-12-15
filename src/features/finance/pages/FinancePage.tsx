@@ -19,7 +19,11 @@ import {
   type FinanceImportType,
   type FinanceBudget,
   type FinanceExpenseCategory,
+  type ExpensePaymentStatus,
+  PAYMENT_STATUS_LABEL,
 } from "@/features/finance/api";
+import { exportFinanceList, type FinanceExportFormat } from "@/features/finance/financeExport";
+import { expenseExport, accountExport } from "@/features/finance/financeExports";
 import { useAppDispatch } from "@/app/store";
 import { useAppSelector } from "@/shared/hooks/redux";
 import { showToast } from "@/shared/store/toastSlice";
@@ -50,6 +54,8 @@ type ExpenseRow = {
   totalCost: number;
   budgetId: number;
   budgetName: string;
+  paymentStatus: ExpensePaymentStatus | null;
+  paidAt: string | null;
 };
 
 type BudgetRow = {
@@ -91,6 +97,30 @@ const getAccountFigures = (budget: FinanceBudget) => {
   const allocated = opening + Number(budget.total_income ?? 0);
   return { opening, expense, allocated, available: allocated - expense };
 };
+
+const PaymentBadge = ({ status }: { status: ExpensePaymentStatus | null }) =>
+  status ? (
+    <span
+      className={cn(
+        "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        status === "paid"
+          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+          : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+      )}
+    >
+      {PAYMENT_STATUS_LABEL[status]}
+    </span>
+  ) : (
+    <span className="text-gray-500" title="Recorded before payment status was tracked">
+      -
+    </span>
+  );
+
+const EXPORT_FORMATS: ReadonlyArray<readonly [FinanceExportFormat, string, string]> = [
+  ["xlsx", "Excel (.xlsx)", "mdi:microsoft-excel"],
+  ["csv", "CSV", "mdi:file-delimited-outline"],
+  ["pdf", "PDF", "mdi:file-pdf-box"],
+];
 
 const formatMoney = (symbol: string, value: number) =>
   `${symbol}${value.toLocaleString(undefined, {
@@ -136,6 +166,9 @@ export const FinancePage = () => {
     permissions?.includes(`${type}.create`),
   );
   const importButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<FinanceExportFormat | null>(null);
 
   const [selectedAccountId, setSelectedAccountId] = useState<
     number | null | "default"
@@ -303,6 +336,8 @@ export const FinancePage = () => {
         totalCost: expense.total_cost,
         budgetId: expense.budget_id,
         budgetName: expense.budget?.name ?? "-",
+        paymentStatus: expense.payment_status ?? null,
+        paidAt: expense.paid_at ?? null,
       };
     });
   }, [expensesData]);
@@ -557,6 +592,38 @@ export const FinancePage = () => {
     });
   };
 
+  /** Exports the list on screen (filters applied), with amounts and totals. */
+  const handleExport = async (format: FinanceExportFormat) => {
+    setExportMenuOpen(false);
+    setExportingFormat(format);
+    const filters = [
+      filterPeriod !== "all" ? `Period: this ${filterPeriod}` : null,
+      filterCategoryId !== "" ? `Category: ${expenseCategories.find((c) => c.id === filterCategoryId)?.name ?? filterCategoryId}` : null,
+      filterUnitId !== "" ? `Unit: ${unitOptions.find((u) => u.id === filterUnitId)?.name ?? filterUnitId}` : null,
+      activeTab === "expenses" && filterBudgetId !== ""
+        ? `Account: ${budgetsData?.find((b) => b.id === filterBudgetId)?.name ?? filterBudgetId}`
+        : null,
+    ].filter(Boolean);
+    const subtitle = filters.length ? filters.join(" · ") : undefined;
+
+    try {
+      if (activeTab === "expenses") {
+        const ids = new Set(filteredExpenses.map((row) => row.id));
+        await exportFinanceList(format, expenseExport((expensesData ?? []).filter((e) => ids.has(e.id)), subtitle));
+      } else {
+        const ids = new Set(filteredBudgets.map((row) => row.id));
+        await exportFinanceList(
+          format,
+          accountExport((budgetsData ?? []).filter((b) => ids.has(b.id)), expensesData ?? [], subtitle),
+        );
+      }
+    } catch {
+      dispatch(showToast({ message: "The export could not be created.", type: "error" }));
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   const handleDownloadExpensePdf = async () => {
     if (!activeExpenseRow || !expenseSliderRef.current) return;
 
@@ -672,6 +739,22 @@ export const FinancePage = () => {
           >
             <Icon icon="mdi:file-document-outline" className="w-4 h-4" />
             <span>Generate Report</span>
+          </button>
+
+          <button
+            type="button"
+            ref={exportButtonRef}
+            onClick={() => setExportMenuOpen((open) => !open)}
+            disabled={exportingFormat !== null}
+            aria-haspopup="menu"
+            aria-expanded={exportMenuOpen}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7] disabled:opacity-60"
+          >
+            <Icon icon="mdi:download" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">
+              {exportingFormat ? "Exporting..." : activeTab === "budgets" ? "Export Accounts" : "Export Expenses"}
+            </span>
+            <Icon icon="mdi:chevron-down" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
           </button>
 
           {importOptions.length > 0 && (
@@ -992,6 +1075,7 @@ export const FinancePage = () => {
                   <th className="px-4 py-3 text-left">Quantity</th>
                   <th className="px-4 py-3 text-left">Unit Cost</th>
                   <th className="px-4 py-3 text-right">Total Cost</th>
+                  <th className="px-4 py-3 text-left">Payment</th>
                   <th className="px-4 py-3 text-left">Budget</th>
                   <th className="px-4 py-3 text-left">Date</th>
                   <th className="px-4 py-3 text-right">Action</th>
@@ -1001,7 +1085,7 @@ export const FinancePage = () => {
                 {isExpensesLoading && expenses.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="px-4 sm:px-6 py-6 text-center text-gray-400"
                     >
                       <div className="inline-flex items-center gap-2">
@@ -1013,7 +1097,7 @@ export const FinancePage = () => {
                 ) : filteredExpenses.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="px-4 sm:px-6 py-6 text-center text-gray-400"
                     >
                       {isExpensesError && expenses.length === 0
@@ -1057,6 +1141,9 @@ export const FinancePage = () => {
                       <td className="px-4 sm:px-6 py-3 align-middle text-right text-white">
                         {row.currencySymbol}
                         {row.totalCost.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 align-middle">
+                        <PaymentBadge status={row.paymentStatus} />
                       </td>
                       <td className="px-4 py-3 align-middle text-white">
                         {row.budgetName}
@@ -1128,6 +1215,7 @@ export const FinancePage = () => {
                           {row.currencySymbol}
                           {row.totalCost.toLocaleString()}
                         </p>
+                        <PaymentBadge status={row.paymentStatus} />
                       </div>
                     </div>
                     <p className="text-[11px] text-gray-400">
@@ -1175,7 +1263,7 @@ export const FinancePage = () => {
                 {isBudgetsLoading && budgets.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={10}
+                      colSpan={11}
                       className="px-4 sm:px-6 py-6 text-center text-gray-400"
                     >
                       <div className="inline-flex items-center gap-2">
@@ -1187,7 +1275,7 @@ export const FinancePage = () => {
                 ) : filteredBudgets.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={10}
+                      colSpan={11}
                       className="px-4 sm:px-6 py-6 text-center text-gray-400"
                     >
                       {isBudgetsError && budgets.length === 0
@@ -1404,6 +1492,13 @@ export const FinancePage = () => {
                   <span className="text-gray-400">Date</span>
                   <span className="text-white">{activeExpenseRow.date}</span>
                 </div>
+                <div className="px-4 py-3 flex items-center justify-between text-sm">
+                  <span className="text-gray-400">Payment</span>
+                  <span className="text-white">
+                    <PaymentBadge status={activeExpenseRow.paymentStatus} />
+                    {activeExpenseRow.paidAt && <span className="ml-2">{activeExpenseRow.paidAt}</span>}
+                  </span>
+                </div>
                 <div className="px-4 py-3 text-sm">
                   <p className="text-gray-400 mb-1">Work Order / Remark</p>
                   <p className="text-white wrap-break-word">{activeExpense?.work_order || "-"}</p>
@@ -1455,6 +1550,28 @@ export const FinancePage = () => {
               }}
               className="w-full px-3 py-2 text-left hover:bg-[#0A4D66]/20"
             >
+              {label}
+            </button>
+          ))}
+        </div>
+      </FloatingActionMenu>
+
+      <FloatingActionMenu
+        open={exportMenuOpen}
+        anchorRef={exportButtonRef}
+        onClose={() => setExportMenuOpen(false)}
+        widthClassName="w-48"
+      >
+        <div className="py-1 text-xs" role="menu">
+          {EXPORT_FORMATS.map(([format, label, icon]) => (
+            <button
+              key={format}
+              type="button"
+              role="menuitem"
+              onClick={() => void handleExport(format)}
+              className="w-full px-3 py-2 text-left hover:bg-[#0A4D66]/20 inline-flex items-center gap-2"
+            >
+              <Icon icon={icon} className="w-4 h-4" />
               {label}
             </button>
           ))}

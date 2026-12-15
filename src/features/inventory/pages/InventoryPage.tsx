@@ -12,7 +12,6 @@ import {
   useUpdateInventoryStockMutation,
   useDeleteInventoryMutation,
   useGetInventoryRequisitionsQuery,
-  useCreateInventoryMutation,
   useCreateSupplierMutation,
   useGetExpenseCategoriesQuery,
   useGetSuppliersQuery,
@@ -41,6 +40,8 @@ import {
   formatAtaChapter,
 } from "../inventoryUtils";
 import { StoreModal } from "@/features/inventory/components/StoreModal";
+import { InventoryImportModal } from "@/features/inventory/components/InventoryImportModal";
+import { useSqPermissions } from "@/features/safety/components/sqHelpers";
 import { personName } from "@/features/inventory/procurementDocuments";
 import { StoreInventoryModal } from "@/features/inventory/components/StoreInventoryModal";
 import { DeleteStoreModal } from "@/features/inventory/components/DeleteStoreModal";
@@ -225,30 +226,6 @@ const formatTimeShort = (isoString: string | null | undefined) => {
   });
 };
 
-const INVENTORY_STORES = [
-  "bonded",
-  "quarantine",
-  "flammable",
-  "rubber",
-  "others",
-] as const;
-
-const INVENTORY_IMPORT_FIELDS: ImportCsvField[] = [
-  { key: "description", label: "Item Description", required: true, example: "Main Rotor Blade" },
-  { key: "part_number", label: "Part Number", required: true, example: "PN-10234" },
-  { key: "serial_number", label: "Serial Number", required: false, example: "SN-98213" },
-  { key: "store", label: "Store (bonded/quarantine/flammable/rubber/others)", required: true, example: "bonded" },
-  { key: "unit", label: "Unit", required: true, example: "1 Squadron" },
-  { key: "category", label: "Category", required: false, example: "Consumables" },
-  { key: "aircraft_type", label: "Aircraft Type", required: false, example: "Mi-17" },
-  { key: "current_stock", label: "Current Stock", required: true, example: "10" },
-  { key: "re_order_level", label: "Reorder Level", required: true, example: "2" },
-  { key: "unit_cost", label: "Unit Cost", required: true, example: "1500" },
-  { key: "measurement_unit", label: "Measurement Unit", required: true, example: "pcs" },
-  { key: "expiry_date", label: "Expiry Date (YYYY-MM-DD)", required: false, example: "2026-12-31" },
-  { key: "date_received", label: "Date Received (YYYY-MM-DD)", required: false, example: "2026-01-15" },
-  { key: "remark", label: "Remark", required: false, example: "Received in good condition" },
-];
 
 const SUPPLIER_IMPORT_FIELDS: ImportCsvField[] = [
   { key: "name", label: "Supplier Name", required: true, example: "Sky Parts Ltd" },
@@ -717,9 +694,11 @@ export const InventoryPage = () => {
   >("all");
   const [requisitionUnitId, setRequisitionUnitId] = useState<number | "">("");
   const [deleteInventory] = useDeleteInventoryMutation();
-  const [createInventory] = useCreateInventoryMutation();
   const { data: expenseCategories = [] } = useGetExpenseCategoriesQuery();
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isInventoryImportOpen, setIsInventoryImportOpen] = useState(false);
+  const { has: hasPermission } = useSqPermissions();
+  const canImportInventory = hasPermission("inventories.create");
 
   const handleDeleteInventory = async (id: number, name: string) => {
     if (!window.confirm(`Delete "${name}"? This action cannot be undone.`)) return;
@@ -758,72 +737,6 @@ export const InventoryPage = () => {
     isLoading: isInventoriesLoading,
     refetch: refetchInventories,
   } = useGetInventoriesQuery(apiFilters, { skip: activeTab !== "Stock" });
-
-  const handleImportInventoryRow = async (row: Record<string, string>) => {
-    const unitMatch = units.find(
-      (u) => u.name.trim().toLowerCase() === row.unit.trim().toLowerCase(),
-    );
-    if (!unitMatch) throw new Error(`Unit "${row.unit}" not found`);
-
-    const categoryMatch = row.category
-      ? expenseCategories.find(
-          (c) =>
-            c.name.trim().toLowerCase() === row.category.trim().toLowerCase() ||
-            formatCategoryName(c.name).toLowerCase() ===
-              row.category.trim().toLowerCase() ||
-            isCategoryMatch(row.category, c.name),
-        )
-      : undefined;
-    if (row.category && !categoryMatch) {
-      throw new Error(`Category "${row.category}" not found`);
-    }
-
-    const aircraftMatch = row.aircraft_type
-      ? aircraftAssets.find(
-          (a) =>
-            a.name.trim().toLowerCase() ===
-            row.aircraft_type.trim().toLowerCase(),
-        )
-      : undefined;
-    if (row.aircraft_type && !aircraftMatch) {
-      throw new Error(`Aircraft type "${row.aircraft_type}" not found`);
-    }
-
-    const store = row.store.trim().toLowerCase();
-    if (!(INVENTORY_STORES as readonly string[]).includes(store)) {
-      throw new Error(`Store must be one of: ${INVENTORY_STORES.join(", ")}`);
-    }
-
-    const currentStock = Number(row.current_stock);
-    const reorderLevel = Number(row.re_order_level);
-    const unitCost = Number(row.unit_cost);
-    if (
-      Number.isNaN(currentStock) ||
-      Number.isNaN(reorderLevel) ||
-      Number.isNaN(unitCost)
-    ) {
-      throw new Error(
-        "Current Stock, Reorder Level, and Unit Cost must be numbers",
-      );
-    }
-
-    await createInventory({
-      store,
-      asset_id: aircraftMatch?.id ?? null,
-      expense_category_id: categoryMatch?.id ?? null,
-      unit_id: unitMatch.id,
-      serial_number: row.serial_number ?? "",
-      part_number: row.part_number,
-      current_stock: currentStock,
-      re_order_level: reorderLevel,
-      unit_cost: unitCost,
-      measurement_unit: row.measurement_unit,
-      expiry_date: row.expiry_date || null,
-      date_received: row.date_received || null,
-      remark: row.remark ?? "",
-      description: row.description,
-    }).unwrap();
-  };
 
   const requisitionFilters = useMemo(() => {
     return {
@@ -1718,14 +1631,16 @@ export const InventoryPage = () => {
                   <Icon icon="mdi:file-pdf-box" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
                   <span className="text-slate-700 dark:text-slate-200 font-semibold">Export PDF</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setIsImportOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
-                >
-                  <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-                  <span className="text-slate-700 dark:text-slate-200 font-semibold">Import CSV</span>
-                </button>
+                {canImportInventory && (
+                  <button
+                    type="button"
+                    onClick={() => setIsInventoryImportOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white shadow-sm transition-colors whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+                  >
+                    <Icon icon="mdi:upload" className="w-4 h-4 text-slate-700 dark:text-slate-300" />
+                    <span className="text-slate-700 dark:text-slate-200 font-semibold">Import Excel / CSV</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -3430,37 +3345,24 @@ export const InventoryPage = () => {
 
       <ImportCsvModal
         open={isImportOpen}
-        title={
-          activeTab === "Suppliers"
-            ? "Import Suppliers from CSV"
-            : "Import Inventory from CSV"
-        }
-        fields={
-          activeTab === "Suppliers"
-            ? SUPPLIER_IMPORT_FIELDS
-            : INVENTORY_IMPORT_FIELDS
-        }
-        sampleFileName={
-          activeTab === "Suppliers"
-            ? "suppliers-import-sample.csv"
-            : "inventory-import-sample.csv"
-        }
-        onImportRow={
-          activeTab === "Suppliers"
-            ? handleImportSupplierRow
-            : handleImportInventoryRow
-        }
+        title="Import Suppliers from CSV"
+        fields={SUPPLIER_IMPORT_FIELDS}
+        sampleFileName="suppliers-import-sample.csv"
+        onImportRow={handleImportSupplierRow}
         onClose={(result) => {
           setIsImportOpen(false);
-          if (result && result.successCount > 0) {
-            if (activeTab === "Suppliers") {
-              refetchSuppliers();
-            } else {
-              refetchInventories();
-            }
-          }
+          if (result && result.successCount > 0) refetchSuppliers();
         }}
       />
+
+      {isInventoryImportOpen && (
+        <InventoryImportModal
+          onClose={(imported) => {
+            setIsInventoryImportOpen(false);
+            if (imported) refetchInventories();
+          }}
+        />
+      )}
     </div>
   );
 };

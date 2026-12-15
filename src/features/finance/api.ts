@@ -1,4 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
+import type { SheetImportResult, SheetImportRow, SheetImportRowError, SheetImportTemplate } from "@/shared/imports/sheetImport";
 import { axiosBaseQuery } from "@/shared/api/baseQuery";
 
 export type FinanceDashboardResponse = {
@@ -127,6 +128,13 @@ export type BudgetStatementResponse = {
   generated_at: string;
 };
 
+export type ExpensePaymentStatus = "paid" | "unpaid";
+
+export const PAYMENT_STATUS_LABEL: Record<ExpensePaymentStatus, string> = {
+  paid: "Paid",
+  unpaid: "Unpaid",
+};
+
 export type FinanceExpense = {
   id: number;
   expense_category_id: number | null;
@@ -141,6 +149,9 @@ export type FinanceExpense = {
   unit_cost: number;
   total_cost: number;
   date?: string | null;
+  /** Null for expenses recorded before payment status existed. */
+  payment_status: ExpensePaymentStatus | null;
+  paid_at: string | null;
   created_at: string;
   updated_at: string;
   expense_category: FinanceExpenseCategory | null;
@@ -163,6 +174,9 @@ export type CreateExpensePayload = {
   unit_cost: number;
   total_cost: number;
   date?: string;
+  payment_status?: ExpensePaymentStatus;
+  /** Blank on a paid expense means today. */
+  paid_at?: string | null;
 };
 
 export type UpdateExpensePayload = Partial<CreateExpensePayload>;
@@ -180,45 +194,9 @@ export type CreateBudgetPayload = {
 export type FinanceImportType = "expenses" | "budget-incomes" | "budgets";
 
 /** Columns and ID lists of an import, from the backend's FinanceImport. */
-export type FinanceImportTemplate = {
-  type: FinanceImportType;
-  /** Name of the sheet to fill in. */
-  sheet: string;
-  max_rows: number;
-  columns: Array<{
-    key: string;
-    label: string;
-    required: boolean;
-    type: "text" | "number" | "integer" | "date" | "lookup";
-    help: string;
-    example: string | null;
-    /** For a foreign key: the `key` of its entry in `lookups`. */
-    lookup: string | null;
-  }>;
-  lookups: Array<{
-    key: string;
-    sheet: string;
-    rows: Array<{
-      id: number;
-      name: string;
-      /** "ID - Name", as offered by the dropdown. */
-      value: string;
-      details: Record<string, string | null>;
-    }>;
-  }>;
-};
-
-export type FinanceImportRow = {
-  /** Row number in the sheet, so errors can point to it. */
-  row: number;
-  values: Record<string, string>;
-};
-
-export type FinanceImportRowError = {
-  row: number;
-  column: string;
-  message: string;
-};
+export type FinanceImportTemplate = SheetImportTemplate & { type: FinanceImportType };
+export type FinanceImportRow = SheetImportRow;
+export type FinanceImportRowError = SheetImportRowError;
 
 export const financeApi = createApi({
   reducerPath: "financeApi",
@@ -357,7 +335,7 @@ export const financeApi = createApi({
       }),
     }),
     importFinanceRows: builder.mutation<
-      { valid: number; imported: number },
+      SheetImportResult,
       { type: FinanceImportType; rows: FinanceImportRow[]; dry_run?: boolean }
     >({
       query: ({ type, ...data }) => ({

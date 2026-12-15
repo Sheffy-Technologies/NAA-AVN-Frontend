@@ -1,5 +1,6 @@
 import type { NewInventoryPayload } from "./newInventoryItem";
 import { createApi } from "@reduxjs/toolkit/query/react";
+import type { SheetImportResult, SheetImportRow, SheetImportTemplate } from "@/shared/imports/sheetImport";
 import { axiosBaseQuery } from "@/shared/api/baseQuery";
 
 export type InventoryExpenseCategory = {
@@ -690,6 +691,14 @@ export const inventoryApi = createApi({
         method: "GET",
       }),
     }),
+    /** Columns and ID lists of the inventory import (SheetImportModal). */
+    getInventoryImportTemplate: builder.query<SheetImportTemplate, void>({
+      query: () => ({ url: "/imports/inventories", method: "GET" }),
+    }),
+    importInventoryRows: builder.mutation<SheetImportResult, { rows: SheetImportRow[]; dry_run?: boolean }>({
+      query: (data) => ({ url: "/imports/inventories", method: "POST", data }),
+      invalidatesTags: (result) => (result?.imported ? ["Inventories", "Stores"] : []),
+    }),
     createInventory: builder.mutation<InventoryItem, CreateInventoryPayload>({
       query: (body) => ({
         url: "/inventories",
@@ -996,6 +1005,8 @@ export const inventoryApi = createApi({
 });
 
 export const {
+  useGetInventoryImportTemplateQuery,
+  useImportInventoryRowsMutation,
   useGetInventoryDashboardQuery,
   useGetExpenseCategoriesQuery,
   useGetSuppliersQuery,

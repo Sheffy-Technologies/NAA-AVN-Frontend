@@ -1,13 +1,13 @@
 // @vitest-environment node
 import ExcelJS from "exceljs";
-import { buildImportSample, readImportFile } from "../features/finance/importWorkbook";
-import type { FinanceImportTemplate } from "../features/finance/api";
+import { buildCsvSample, buildImportSample, readCsvImportFile, readImportFile } from "../shared/imports/sheetImport";
+import type { SheetImportTemplate } from "../shared/imports/sheetImport";
 
-const column = (key: string, rest: Partial<FinanceImportTemplate["columns"][number]> = {}) => ({
+const column = (key: string, rest: Partial<SheetImportTemplate["columns"][number]> = {}) => ({
   key, label: key, required: true, type: "text" as const, help: "Help.", example: null, lookup: null, ...rest,
 });
 
-const template: FinanceImportTemplate = {
+const template: SheetImportTemplate = {
   type: "budget-incomes",
   sheet: "Budget incomes",
   max_rows: 1000,
@@ -38,7 +38,7 @@ const open = async (buffer: ExcelJS.Buffer) => {
 const read = async (wb: ExcelJS.Workbook) =>
   readImportFile((await wb.xlsx.writeBuffer()) as unknown as ArrayBuffer, template);
 
-describe("finance import workbook", () => {
+describe("import workbook", () => {
   it("has the column names, a dropdown and a sheet of IDs", async () => {
     const wb = await open(await buildImportSample(template));
     expect(wb.worksheets.map((w) => w.name)).toEqual(["Budget incomes", "Instructions", "Accounts (budget_id)"]);
@@ -73,5 +73,31 @@ describe("finance import workbook", () => {
     await expect(read(wb)).rejects.toThrow("not recognised: Bank");
     data.getCell("A1").value = "Account";
     await expect(read(wb)).rejects.toThrow("missing: budget_id");
+  });
+
+  it("adds a dropdown for a column with fixed options", async () => {
+    const withOptions: SheetImportTemplate = {
+      ...template,
+      columns: [...template.columns, column("store", { required: false, options: ["bonded", "others"] })],
+    };
+    const wb = await open(await buildImportSample(withOptions));
+    expect(wb.getWorksheet("Budget incomes")!.getCell("F2").dataValidation.formulae).toEqual(['"bonded,others"']);
+  });
+
+  it("reads a CSV file as typed, with quoted cells and row numbers", async () => {
+    expect(buildCsvSample(template)).toBe("\uFEFFbudget_id,source,amount,received_at,reference\r\n");
+
+    const csv =
+      "\uFEFFbudget_id,source,amount,received_at,reference\r\n" +
+      '3 - Ops 2026,"Army HQ, Abuja","2,500.50",2026-12-01,00123\r\n' +
+      ",,,,\r\n" +
+      "Ops 2026,Grant,100,2026-12-02,\r\n";
+
+    expect(await readCsvImportFile(csv, template)).toEqual([
+      { row: 2, values: { budget_id: "3 - Ops 2026", source: "Army HQ, Abuja", amount: "2,500.50", received_at: "2026-12-01", reference: "00123" } },
+      { row: 4, values: { budget_id: "Ops 2026", source: "Grant", amount: "100", received_at: "2026-12-02", reference: "" } },
+    ]);
+
+    await expect(readCsvImportFile("source,amount\r\n", template)).rejects.toThrow("missing: budget_id");
   });
 });

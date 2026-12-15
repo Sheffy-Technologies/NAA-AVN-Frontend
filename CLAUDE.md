@@ -59,6 +59,8 @@ Env vars (see `.env.example`): `VITE_API_BASE_URL`, `VITE_REVERB_APP_KEY`, `VITE
 
 ## Domain architecture
 
+**Spreadsheet imports and finance exports:** server-checked imports (finance records, inventory, issue vouchers) share `src/shared/imports/`: `sheetImport.ts` builds the Excel sample from the backend's template and reads .xlsx or .csv back, and `SheetImportModal` runs a dry run, then imports all rows or none. Each feature adds only a thin wrapper (`FinanceImportModal`, `InventoryImportModal`, `StockIssueImportModal`). The Finance page's Export menu (`financeExport.ts` / `financeExports.ts`) writes the expenses or accounts list on screen to Excel, CSV or PDF, with amounts, Paid/Unpaid columns and one TOTAL row per currency.
+
 Two developers work on this codebase in parallel (PR #13, branch `feature/maintenance-hub-fleet-updates`). Merges have repeatedly gone wrong: `9c1d231` silently dropped imports, hooks and buttons, and `401b372` and `27a5a83`/`6cd84c2` were committed with `<<<<<<<` conflict markers still in the source. After any merge, run `git diff --check` (flags leftover markers) and `npm run build`, then check that each conflicted page still has the features both sides had, not just that it compiles. Change history in the repo root: `NAA_Aviation_Comprehensive_Update_Report_Oct16_Oct19.md`, `NAA_Aviation_Update_Report_Oct21.md`, and `MAINTENANCE_FEATURE_AUDIT_AND_HANDOVER.md` (Oct 24: tracking sheet, strategic map, shipments, generators, accommodation; its file links point at the other developer's Windows paths).
 
 **Maintenance Hub vs Assets**: there are two separate aircraft views that share only basic airframe attributes (registration, model, manufacturer, unit).

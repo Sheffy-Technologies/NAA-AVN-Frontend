@@ -11,6 +11,8 @@ import {
   type FinanceExpense,
   type FinanceExpenseCategory,
   type FinanceExpenseType,
+  PAYMENT_STATUS_LABEL,
+  type ExpensePaymentStatus,
 } from "@/features/finance/api";
 import {
   useGetPurchaseOrdersQuery,
@@ -41,6 +43,9 @@ type FinanceFormValues = {
   quantity: string;
   unit_cost: string;
   date: string;
+  /** "" only for an older expense whose status was never recorded. */
+  payment_status: ExpensePaymentStatus | "";
+  paid_at: string;
 };
 
 const emptyFormValues: FinanceFormValues = {
@@ -58,6 +63,8 @@ const emptyFormValues: FinanceFormValues = {
   quantity: "",
   unit_cost: "",
   date: "",
+  payment_status: "unpaid",
+  paid_at: "",
 };
 
 export const FinanceFormPage = () => {
@@ -102,6 +109,8 @@ export const FinanceFormPage = () => {
               editingExpense.date || editingExpense.created_at,
             ).toISOString().split("T")[0]
           : "",
+        payment_status: editingExpense.payment_status ?? "",
+        paid_at: editingExpense.paid_at ?? "",
       }
     : emptyFormValues;
 
@@ -247,6 +256,12 @@ export const FinanceFormPage = () => {
         unit_cost: parsedUnitCost,
         total_cost: computedTotalCost,
         ...(values.date ? { date: values.date } : {}),
+        ...(values.payment_status
+          ? {
+              payment_status: values.payment_status,
+              paid_at: values.payment_status === "paid" ? values.paid_at || null : null,
+            }
+          : {}),
       };
 
       if (isEditing && editingExpense) {
@@ -535,6 +550,42 @@ export const FinanceFormPage = () => {
                 className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none placeholder:text-gray-500"
               />
             </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-1">
+              <label htmlFor="expense-payment-status" className="text-[11px] text-gray-400">
+                Payment Status
+              </label>
+              <select
+                id="expense-payment-status"
+                value={values.payment_status}
+                onChange={handleChange("payment_status")}
+                className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none"
+              >
+                {values.payment_status === "" && <option value="">Not recorded</option>}
+                {(Object.keys(PAYMENT_STATUS_LABEL) as ExpensePaymentStatus[]).map((status) => (
+                  <option key={status} value={status}>
+                    {PAYMENT_STATUS_LABEL[status]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {values.payment_status === "paid" && (
+              <div className="space-y-1">
+                <label htmlFor="expense-paid-at" className="text-[11px] text-gray-400">
+                  Date Paid
+                </label>
+                <input
+                  id="expense-paid-at"
+                  type="date"
+                  value={values.paid_at}
+                  onChange={handleChange("paid_at")}
+                  className="w-full bg-[#001825] border border-[#0A4D66]/40 rounded-md px-3 py-2 text-xs sm:text-sm text-white outline-none"
+                />
+                <p className="text-[10px] text-gray-500">Leave blank for today.</p>
+              </div>
+            )}
           </div>
         </div>
 

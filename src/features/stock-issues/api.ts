@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { axiosBaseQuery } from "@/shared/api/baseQuery";
+import type { SheetImportResult, SheetImportRow, SheetImportTemplate } from "@/shared/imports/sheetImport";
 
 export type StockIssueStatus = "draft" | "pending_approval" | "approved" | "rejected" | "issued" | "received" | "cancelled";
 
@@ -83,6 +84,17 @@ export const stockIssuesApi = createApi({
       },
       invalidatesTags: (_r, _e, { id }) => ["StockIssues", { type: "StockIssue", id }],
     }),
+    /** Columns and ID lists of the issue voucher import (SheetImportModal). */
+    getStockIssueImportTemplate: builder.query<SheetImportTemplate, void>({
+      query: () => ({ url: "/imports/stock-issues", method: "GET" }),
+    }),
+    importStockIssueRows: builder.mutation<
+      SheetImportResult & { stock_issue_ids?: number[]; references?: string[] },
+      { rows: SheetImportRow[]; dry_run?: boolean }
+    >({
+      query: (data) => ({ url: "/imports/stock-issues", method: "POST", data }),
+      invalidatesTags: (result) => (result?.imported ? ["StockIssues"] : []),
+    }),
     deleteStockIssue: builder.mutation<void, number>({
       query: (id) => ({ url: `/stock-issues/${id}`, method: "DELETE" }),
       invalidatesTags: ["StockIssues"],
@@ -112,6 +124,8 @@ export const {
   useCreateStockIssueMutation,
   useUpdateStockIssueMutation,
   useDeleteStockIssueMutation,
+  useGetStockIssueImportTemplateQuery,
+  useImportStockIssueRowsMutation,
   useAddStockIssueDocumentsMutation,
   useDeleteStockIssueDocumentMutation,
   useIssueStockMutation,
