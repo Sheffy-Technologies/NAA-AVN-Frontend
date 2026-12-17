@@ -32,6 +32,41 @@ export const PASS_TYPES: { value: PassType; label: string }[] = [
   { value: "annual", label: "Annual" },
 ];
 
+/** GET /passes/parade-state: the Daily Parade State for one date. */
+export type ParadeStateRowKey =
+  | "strength" | "on_parade" | "on_duty" | "off_duty" | "pass" | "leave" | "sick"
+  | "hospital" | "excused_duty" | "course" | "attached" | "guard_room" | "absent" | "total";
+
+export type ParadeStateRow = {
+  key: ParadeStateRowKey;
+  label: string;
+  /** false: the system doesn't record this state; the row is left blank to fill in by hand. */
+  tracked: boolean;
+  counts: Record<string, number> | null;
+  total: number | null;
+};
+
+export type ParadeStateEntry = {
+  personnel_id: number;
+  rank: string;
+  rank_column: string;
+  name: string;
+  service_number: string | null;
+  detail: string | null;
+  start_date: string | null;
+  end_date: string | null;
+};
+
+export type ParadeStateListKey = "course" | "leave" | "pass" | "sick" | "absent";
+
+export type ParadeState = {
+  date: string;
+  columns: string[];
+  rows: ParadeStateRow[];
+  lists: Record<ParadeStateListKey, ParadeStateEntry[]>;
+  untracked: ParadeStateRowKey[];
+};
+
 /** The form's three signatures. */
 export type PassSigner = "applicant" | "recommending_officer" | "approving_officer";
 
@@ -214,6 +249,14 @@ export const passApi = createApi({
       query: () => ({ url: "/passes/form-options", method: "GET" }),
       providesTags: [{ type: "Pass", id: "OPTIONS" }],
     }),
+    getParadeState: builder.query<ParadeState, { date?: string; unit_id?: number | "" }>({
+      query: ({ date, unit_id }) => ({
+        url: "/passes/parade-state",
+        method: "GET",
+        params: { date: date || undefined, unit_id: unit_id || undefined },
+      }),
+      providesTags: [{ type: "Pass", id: "PARADE_STATE" }],
+    }),
     getPass: builder.query<Pass, number>({
       query: (id) => ({ url: `/passes/${id}`, method: "GET" }),
       providesTags: (_result, _error, id) => [{ type: "Pass", id }],
@@ -255,6 +298,7 @@ export const passApi = createApi({
 });
 
 export const {
+  useGetParadeStateQuery,
   useGetPassesQuery,
   useGetPersonnelPassQuery,
   useGetPersonnelPassByIdQuery,

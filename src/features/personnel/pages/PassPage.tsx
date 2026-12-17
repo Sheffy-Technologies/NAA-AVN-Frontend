@@ -5,6 +5,7 @@ import { cn } from "@/shared/utils/cn";
 import { PersonnelModuleTabs } from "../components/PersonnelModuleTabs";
 import { InitiatePassModal } from "../components/InitiatePassModal";
 import { EditPassModal } from "../components/EditPassModal";
+import { ParadeStateModal } from "../components/ParadeStateModal";
 import {
   useGetPersonnelPassQuery,
   useGetPassesQuery,
@@ -84,6 +85,7 @@ export const PassPage = () => {
   const dispatch = useAppDispatch();
   const [activeTab, setActiveTab] = useState<PassTab>("personnel");
   const [showInitiateModal, setShowInitiateModal] = useState(false);
+  const [showParadeState, setShowParadeState] = useState(false);
 
   // Filters – Personnel tab
   const [unitFilter, setUnitFilter] = useState<number | "">("");
@@ -240,6 +242,15 @@ export const PassPage = () => {
                 className={cn("w-4 h-4", isRecomputing && "animate-spin")}
               />
               {isRecomputing ? "Recalculating..." : "Recalculate"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowParadeState(true)}
+              title="Daily Parade State: personnel by rank and state, with the names, as a PDF"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#0A4D66]/40 text-xs text-gray-300 hover:bg-[#0A4D66]/30"
+            >
+              <Icon icon="mdi:file-pdf-box" className="w-4 h-4" />
+              Parade State
             </button>
             <button
               type="button"
@@ -724,6 +735,12 @@ export const PassPage = () => {
           }}
         />
       )}
+
+      <ParadeStateModal
+        open={showParadeState}
+        onClose={() => setShowParadeState(false)}
+        initialUnitId={activeTab === "history" ? historyUnitFilter : unitFilter}
+      />
 
       <FloatingActionMenu
         open={openActionId !== null && openActionPass !== null}
