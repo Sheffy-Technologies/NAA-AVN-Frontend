@@ -33,11 +33,11 @@ export const paradeDate = (iso: string) => {
 /** The built-in PDF fonts only cover Latin-1. */
 const pdfText = (value: unknown) => String(value ?? "").replace(/[^\x20-\xFF\n]/g, "");
 
-const entryLine = (e: ParadeStateEntry) =>
+export const entryLine = (e: ParadeStateEntry) =>
   pdfText(`${e.rank ? `${e.rank} ` : ""}${e.name}${e.service_number ? ` (${e.service_number})` : ""}`.toUpperCase());
 
 /** Second-page sections, as the form arranges them. `list` null = not recorded, printed blank. */
-const SECTIONS: { title: string; list: ParadeStateListKey | null }[][] = [
+export const PARADE_SECTIONS: { title: string; list: ParadeStateListKey | null }[][] = [
   [
     { title: "PASSES", list: "pass" },
     { title: "LEAVE", list: "leave" },
@@ -53,7 +53,7 @@ const SECTIONS: { title: string; list: ParadeStateListKey | null }[][] = [
   ],
 ];
 
-const BLANK_LINES = 3;
+export const BLANK_LINES = 3;
 
 export const downloadParadeStatePdf = async (opts: ParadeStatePdfOptions) => {
   const { jsPDF } = await import("jspdf");
@@ -199,10 +199,10 @@ export const downloadParadeStatePdf = async (opts: ParadeStatePdfOptions) => {
     pdf.text(pdfText(`${opts.formation} PARADE STATE AS AT ${dateLabel}`.toUpperCase()), W / 2, top - 3, { align: "center" });
     y = top + 4;
 
-    const sections = SECTIONS.flat();
+    const sections = PARADE_SECTIONS.flat();
     // Lay out as the form does: left-column sections first, then the right
     // column, spilling onto further pages when the names run long.
-    const leftCount = SECTIONS[0].length;
+    const leftCount = PARADE_SECTIONS[0].length;
     sections.forEach((section, index) => {
       if (index === leftCount && column === 0) {
         column = 1;

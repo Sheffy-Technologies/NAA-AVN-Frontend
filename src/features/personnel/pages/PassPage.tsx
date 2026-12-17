@@ -246,7 +246,7 @@ export const PassPage = () => {
             <button
               type="button"
               onClick={() => setShowParadeState(true)}
-              title="Daily Parade State: personnel by rank and state, with the names, as a PDF"
+              title="Daily Parade State: personnel by rank and state, with the names, as a PDF or Excel file"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#0A4D66]/40 text-xs text-gray-300 hover:bg-[#0A4D66]/30"
             >
               <Icon icon="mdi:file-pdf-box" className="w-4 h-4" />

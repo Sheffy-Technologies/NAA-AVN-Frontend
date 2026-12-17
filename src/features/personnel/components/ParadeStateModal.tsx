@@ -6,6 +6,7 @@ import { showToast } from "@/shared/store/toastSlice";
 import { useGetUnitsQuery } from "@/shared/api/units";
 import { useGetParadeStateQuery } from "../passApi";
 import { downloadParadeStatePdf, paradeDate, type ParadeStateSigner } from "../paradeStatePdf";
+import { downloadParadeStateExcel } from "../paradeStateExcel";
 
 const DEFAULT_FORMATION = "HQ NA AVN COMD";
 /** The signer blocks are the same most days, so they're remembered on this device. */
@@ -43,7 +44,7 @@ export const ParadeStateModal = ({ open, onClose, initialUnitId = "" }: Props) =
   const [date, setDate] = useState(todayLocal);
   const [unitId, setUnitId] = useState<number | "">(initialUnitId);
   const [signers, setSigners] = useState<Signers>(loadSigners);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"pdf" | "xlsx" | null>(null);
 
   useEffect(() => {
     if (open) setUnitId(initialUnitId);
@@ -57,21 +58,21 @@ export const ParadeStateModal = ({ open, onClose, initialUnitId = "" }: Props) =
   const setSigner = (who: "preparedBy" | "endorsedBy", field: keyof ParadeStateSigner, value: string) =>
     setSigners((s) => ({ ...s, [who]: { ...s[who], [field]: value } }));
 
-  const handleDownload = async () => {
+  const handleDownload = async (format: "pdf" | "xlsx") => {
     if (!state) return;
-    setBusy(true);
+    setBusy(format);
     try {
       localStorage.setItem(SIGNERS_KEY, JSON.stringify(signers));
-      await downloadParadeStatePdf({
+      await (format === "pdf" ? downloadParadeStatePdf : downloadParadeStateExcel)({
         state,
         formation: signers.formation.trim() || DEFAULT_FORMATION,
         preparedBy: signers.preparedBy,
         endorsedBy: signers.endorsedBy,
       });
     } catch {
-      dispatch(showToast({ type: "error", message: "Could not create the parade state PDF." }));
+      dispatch(showToast({ type: "error", message: `Could not create the parade state ${format === "pdf" ? "PDF" : "Excel file"}.` }));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -172,15 +173,21 @@ export const ParadeStateModal = ({ open, onClose, initialUnitId = "" }: Props) =
           >
             Close
           </button>
-          <button
-            type="button"
-            onClick={() => void handleDownload()}
-            disabled={!state || isFetching || busy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0369A1] text-xs text-white font-medium hover:bg-[#0369A1]/90 disabled:opacity-50"
-          >
-            <Icon icon={busy ? "mdi:loading" : "mdi:file-pdf-box"} className={busy ? "w-4 h-4 animate-spin" : "w-4 h-4"} />
-            Download PDF
-          </button>
+          {(["xlsx", "pdf"] as const).map((format) => (
+            <button
+              key={format}
+              type="button"
+              onClick={() => void handleDownload(format)}
+              disabled={!state || isFetching || busy !== null}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0369A1] text-xs text-white font-medium hover:bg-[#0369A1]/90 disabled:opacity-50"
+            >
+              <Icon
+                icon={busy === format ? "mdi:loading" : format === "pdf" ? "mdi:file-pdf-box" : "mdi:file-excel-outline"}
+                className={busy === format ? "w-4 h-4 animate-spin" : "w-4 h-4"}
+              />
+              {format === "pdf" ? "Download PDF" : "Download Excel"}
+            </button>
+          ))}
         </div>
       </div>
     </Modal>
