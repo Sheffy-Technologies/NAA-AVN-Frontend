@@ -1,40 +1,13 @@
 import { cn } from "@/shared/utils/cn";
 import { useTheme } from "@/context/ThemeContext";
-import { StatusBadge, type BadgeVariant } from "@/shared/ui/badge/StatusBadge";
-import type { BadgeStatus, VisitStatus } from "../api";
-import { VISIT_STATUS_LABEL } from "../vmsHelpers";
+import { StatusBadge } from "@/shared/ui/badge/StatusBadge";
+import { vmsLabel } from "../vmsHelpers";
 
 /* Small dependency-free charts for the Visitor Management overview. */
 
-const VISIT_STATUS_VARIANT: Record<VisitStatus, BadgeVariant> = {
-  pending: "warning",
-  approved: "info",
-  checked_in: "success",
-  checked_out: "neutral",
-  rejected: "danger",
-};
-
-const BADGE_VARIANT: Record<BadgeStatus, BadgeVariant> = {
-  Pending: "warning",
-  Active: "success",
-  Returned: "neutral",
-  Expired: "neutral",
-  Cancelled: "neutral",
-  Lost: "danger",
-  Damaged: "danger",
-  Revoked: "danger",
-};
-
-export const VisitStatusBadge = ({ status }: { status: VisitStatus | null | undefined }) =>
-  status ? (
-    <StatusBadge variant={VISIT_STATUS_VARIANT[status] ?? "neutral"} label={VISIT_STATUS_LABEL[status] ?? status} />
-  ) : (
-    <span>—</span>
-  );
-
-export const BadgeStatusBadge = ({ status, number }: { status: BadgeStatus; number?: string | null }) => (
-  <StatusBadge variant={BADGE_VARIANT[status] ?? "neutral"} label={number ? `${number} · ${status}` : status} />
-);
+/** A status as the VMS sends it; a status the badge doesn't recognise is grey. */
+export const VmsStatusBadge = ({ status }: { status: string | null | undefined }) =>
+  status ? <StatusBadge status={status} label={vmsLabel(status)} /> : <span>—</span>;
 
 export type BarRow = {
   key: string;

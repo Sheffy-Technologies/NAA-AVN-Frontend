@@ -122,7 +122,7 @@ const NAV_ITEMS: NavItem[] = [
     name: "Visitor Management",
     path: "/dashboard/visitors",
     icon: "mdi:badge-account-horizontal-outline",
-    requiredPermissions: ["vms.view"],
+    requiredPermissions: ["vms.view", "vms.reception"],
   },
   {
     name: "Security",

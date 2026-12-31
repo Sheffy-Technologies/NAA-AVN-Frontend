@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useParams, useLocation } from "react-rou
 import { AuthLayout } from "@/app/layout/AuthLayout";
 import { RouteErrorBoundary } from "@/app/router/RouteErrorBoundary";
 import { RequireAuth } from "@/app/router/RequireAuth";
+import { ReceptionLanding } from "@/features/vms/reception/ReceptionLanding";
 import { RequireRole } from "@/app/router/RequireRole";
 
 // Auth Pages
@@ -426,8 +427,8 @@ const INVENTORY_ROUTE_PERMISSIONS = ["dashboard.inventories.view", "inventories.
 const MESSAGES_ROUTE_PERMISSIONS: string[] = [];
 const FINANCE_ROUTE_PERMISSIONS = ["dashboard.finance.view", "expenses.viewAny", "budgets.viewAny"];
 const STRATEGIC_ROUTE_PERMISSIONS = ["dashboard.strategic.view"];
-// Visitor Management (external NAAC VMS); keep in step with the Sidebar entry.
-const VMS_ROUTE_PERMISSIONS = ["vms.view"];
+// Visitor Management (external VMS); keep in step with the Sidebar entry.
+const VMS_ROUTE_PERMISSIONS = ["vms.view", "vms.reception"];
 // POL (petroleum, oil and lubricants) accounts; keep in step with the Sidebar entry.
 const POL_ROUTE_PERMISSIONS = ["pol-transactions.viewAny"];
 const SECURITY_ROUTE_PERMISSIONS = ["roles.viewAny", "permissions.viewAny", "devices.viewAny", "activity-logs.viewAny"];
@@ -522,9 +523,11 @@ export const router = createBrowserRouter([
       {
         index: true,
         element: (
-          <Suspense fallback={loadingElement}>
-            <DashboardPage />
-          </Suspense>
+          <ReceptionLanding>
+            <Suspense fallback={loadingElement}>
+              <DashboardPage />
+            </Suspense>
+          </ReceptionLanding>
         ),
       },
       {

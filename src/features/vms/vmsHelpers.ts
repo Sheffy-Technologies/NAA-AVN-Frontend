@@ -1,12 +1,8 @@
 import { format, parseISO } from "date-fns";
 import { useEffect, useState } from "react";
-import type { VisitStatus } from "./api";
 
-/**
- * VMS scheduled dates arrive as midnight UTC. Read the date part as-is so the
- * day never shifts with the browser's time zone.
- */
-export const formatVmsDate = (value: string | null | undefined): string => {
+/** A calendar day (yyyy-MM-dd), read as-is so it never shifts with the browser's time zone. */
+export const formatVmsDay = (value: string | null | undefined): string => {
   if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return "—";
   const [y, m, d] = value.slice(0, 10).split("-").map(Number);
   return format(new Date(y, m - 1, d), "d MMM yyyy");
@@ -44,7 +40,20 @@ export const visitDurationMinutes = (checkIn: string | null, checkOut: string | 
   return diff >= 0 ? Math.round(diff) : null;
 };
 
-export const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+/** "10 Dec 2026, 09:00 – 13:00", or both dates when the window runs past midnight. */
+export const formatVmsWindow = (start: string | null | undefined, end: string | null | undefined): string => {
+  if (!start) return "—";
+  if (!end) return formatVmsDateTime(start);
+  const sameDay = format(parseISO(start), "yyyy-MM-dd") === format(parseISO(end), "yyyy-MM-dd");
+  return `${formatVmsDateTime(start)} – ${sameDay ? formatVmsTime(end) : formatVmsDateTime(end)}`;
+};
+
+/** A VMS code as words: "PRE_REGISTERED" → "Pre registered". */
+export const vmsLabel = (code: string | null | undefined): string => {
+  if (!code) return "—";
+  const words = code.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 /** Delays a fast-changing value (search boxes) so each keystroke doesn't call the VMS. */
 export const useDebouncedValue = <T,>(value: T, delay = 400): T => {
@@ -55,21 +64,3 @@ export const useDebouncedValue = <T,>(value: T, delay = 400): T => {
   }, [value, delay]);
   return debounced;
 };
-
-export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  checked_in: "Checked in",
-  checked_out: "Checked out",
-  rejected: "Rejected",
-};
-
-/** Bar colours per visit status, in the same families as the badges. */
-export const VISIT_STATUS_BAR: Record<VisitStatus, string> = {
-  pending: "bg-amber-400",
-  approved: "bg-sky-500",
-  checked_in: "bg-emerald-500",
-  checked_out: "bg-slate-400",
-  rejected: "bg-red-500",
-};
-
